@@ -154,6 +154,18 @@ class Bouncer
              * Lead, etc. `UserResource` exposes no privileged fields.
              */
             'admin.settings.users.search',
+            /**
+             * The generic `v-lookup-component` search behind every relation
+             * field driven by an attribute (Lead's owner/person, Person's
+             * organization, a Quote's warehouse, ...). It isn't attribute
+             * *management* — it doesn't touch `settings.automation.attributes`
+             * — but with no allowlist entry it inherited that permission by
+             * route-prefix, so a non-admin role could fill in the field on a
+             * record it can create/edit yet never see options to pick from.
+             * Every `attribute_lookups` target already exposes only id/name.
+             */
+            'admin.settings.attributes.lookup',
+            'admin.settings.attributes.lookup_entity',
             'admin.datagrid.saved_filters.index',
             'admin.datagrid.saved_filters.store',
             'admin.datagrid.saved_filters.update',
