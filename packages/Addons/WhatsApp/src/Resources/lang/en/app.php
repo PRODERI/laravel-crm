@@ -25,6 +25,11 @@ return [
         'scope-mine' => 'Mine',
         'scope-unassigned' => 'Unassigned',
         'scope-all' => 'All',
+        'scope-closed' => 'Closed',
+        'close' => 'Close',
+        'close-title' => 'Close conversation',
+        'reopen' => 'Reopen',
+        'closed-by-lead' => 'Closed because the Lead was won or lost',
     ],
 
     'chat' => [

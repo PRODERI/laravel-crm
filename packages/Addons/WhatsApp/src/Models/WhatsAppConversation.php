@@ -31,6 +31,7 @@ class WhatsAppConversation extends Model implements WhatsAppConversationContract
         'last_outbound_at',
         'agent_last_read_at',
         'first_response_seconds',
+        'closed_at',
     ];
 
     /**
@@ -44,6 +45,7 @@ class WhatsAppConversation extends Model implements WhatsAppConversationContract
         'last_outbound_at' => 'datetime',
         'agent_last_read_at' => 'datetime',
         'first_response_seconds' => 'integer',
+        'closed_at' => 'datetime',
     ];
 
     /**
@@ -67,6 +69,17 @@ class WhatsAppConversation extends Model implements WhatsAppConversationContract
         }
 
         return ! $this->agent_last_read_at || $this->agent_last_read_at < $this->last_inbound_at;
+    }
+
+    /**
+     * Hidden from the default inbox scopes — either an agent dismissed it
+     * once it was handled, or the Lead it feeds was won/lost. `lead.closed_at`
+     * needs the relation loaded; callers that filter lists of conversations
+     * already eager-load it.
+     */
+    public function isClosed(): bool
+    {
+        return $this->closed_at !== null || $this->lead?->closed_at !== null;
     }
 
     /**

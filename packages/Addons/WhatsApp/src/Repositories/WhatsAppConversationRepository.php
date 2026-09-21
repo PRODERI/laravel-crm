@@ -67,6 +67,15 @@ class WhatsAppConversationRepository extends Repository
         }
 
         /**
+         * A customer writing again is what "closed" was hiding from — an
+         * agent marking a conversation handled should not also silence the
+         * next thing the customer says.
+         */
+        if ($isInbound && $conversation->closed_at) {
+            $updates['closed_at'] = null;
+        }
+
+        /**
          * Set once and never recomputed: the first reply is a historical
          * fact, and later replies in the same conversation are not "first
          * responses" no matter how the thread evolves.
@@ -98,5 +107,24 @@ class WhatsAppConversationRepository extends Repository
         $this->model->newQuery()
             ->whereKey($conversationId)
             ->update(['agent_last_read_at' => now()]);
+    }
+
+    /**
+     * Dismisses a handled conversation from the default inbox scopes.
+     * Reversible by design — see `reopen()` — and undone automatically the
+     * moment the customer writes in again (see `recordMessage()`).
+     */
+    public function close(int $conversationId): void
+    {
+        $this->model->newQuery()
+            ->whereKey($conversationId)
+            ->update(['closed_at' => now()]);
+    }
+
+    public function reopen(int $conversationId): void
+    {
+        $this->model->newQuery()
+            ->whereKey($conversationId)
+            ->update(['closed_at' => null]);
     }
 }

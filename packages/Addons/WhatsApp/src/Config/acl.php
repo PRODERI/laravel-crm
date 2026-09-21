@@ -41,6 +41,8 @@ return [
             'admin.whatsapp.inbox.list',
             'admin.whatsapp.inbox.read',
             'admin.whatsapp.inbox.claim',
+            'admin.whatsapp.inbox.close',
+            'admin.whatsapp.inbox.reopen',
         ],
         'sort' => 10,
     ],

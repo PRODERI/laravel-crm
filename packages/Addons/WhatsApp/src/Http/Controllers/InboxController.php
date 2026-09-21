@@ -31,7 +31,7 @@ class InboxController extends Controller
     public function list(Request $request): JsonResponse
     {
         $filters = $request->validate([
-            'scope' => 'nullable|in:mine,unassigned,all',
+            'scope' => 'nullable|in:mine,unassigned,all,closed',
         ]);
 
         $scope = $filters['scope'] ?? 'mine';
@@ -63,11 +63,19 @@ class InboxController extends Controller
 
                 return $ownerId === null || in_array($ownerId, $authorizedUserIds);
             })
+            /**
+             * Closed conversations (dismissed by an agent, or whose Lead was
+             * won/lost) only ever show up under the "closed" tab — the whole
+             * point is to keep them out of the tabs an agent works from.
+             */
             ->filter(function ($conversation) use ($scope, $currentUserId) {
+                $isClosed = $conversation->isClosed();
+
                 return match ($scope) {
-                    'mine' => $conversation->lead?->user_id === $currentUserId,
-                    'unassigned' => $conversation->lead?->user_id === null,
-                    default => true,
+                    'mine' => ! $isClosed && $conversation->lead?->user_id === $currentUserId,
+                    'unassigned' => ! $isClosed && $conversation->lead?->user_id === null,
+                    'closed' => $isClosed,
+                    default => ! $isClosed,
                 };
             });
 
@@ -96,6 +104,14 @@ class InboxController extends Controller
                     : null,
                 'last_message_at' => $conversation->last_message_at?->toIso8601String(),
                 'first_response_seconds' => $conversation->first_response_seconds,
+                'is_closed' => $conversation->isClosed(),
+                /**
+                 * Distinguishes the two ways a conversation ends up closed:
+                 * an agent can undo their own dismissal, but reopening one
+                 * closed by the Lead being won/lost only makes sense from the
+                 * Lead itself (moving it back into an open stage).
+                 */
+                'closed_by_lead' => $conversation->closed_at === null && $conversation->lead?->closed_at !== null,
             ])->values(),
         ]);
     }
@@ -144,6 +160,52 @@ class InboxController extends Controller
      */
     public function markRead(int $conversationId): JsonResponse
     {
+        $this->authorizedConversationOrAbort($conversationId);
+
+        $this->whatsAppConversationRepository->markAsRead($conversationId);
+
+        return response()->json(['read' => true]);
+    }
+
+    /**
+     * An agent dismisses a conversation they have finished handling, so it
+     * stops taking up space in "Mías"/"Sin asignar"/"Todas". Not permanent:
+     * it reappears under "Cerradas", and reopens itself the moment the
+     * customer writes in again (see WhatsAppConversationRepository::recordMessage).
+     */
+    public function close(int $conversationId): JsonResponse
+    {
+        $this->authorizedConversationOrAbort($conversationId);
+
+        $this->whatsAppConversationRepository->close($conversationId);
+
+        return response()->json(['closed' => true]);
+    }
+
+    /**
+     * Undoes a manual close. Not offered for a conversation closed because
+     * its Lead was won/lost — that one only makes sense to reopen from the
+     * Lead itself, by moving it back into an open stage.
+     */
+    public function reopen(int $conversationId): JsonResponse
+    {
+        $conversation = $this->authorizedConversationOrAbort($conversationId);
+
+        abort_if($conversation->lead?->closed_at !== null, 422);
+
+        $this->whatsAppConversationRepository->reopen($conversationId);
+
+        return response()->json(['closed' => false]);
+    }
+
+    /**
+     * Shared by every action below `list()`: loads the conversation (404 if
+     * missing) and enforces the same data-scope rule the list itself uses —
+     * an agent restricted to their own records cannot act on a colleague's
+     * conversation just because they know its id.
+     */
+    protected function authorizedConversationOrAbort(int $conversationId)
+    {
         $conversation = $this->whatsAppConversationRepository
             ->getModel()
             ->newQuery()
@@ -160,8 +222,6 @@ class InboxController extends Controller
             403
         );
 
-        $this->whatsAppConversationRepository->markAsRead($conversationId);
-
-        return response()->json(['read' => true]);
+        return $conversation;
     }
 }

@@ -25,6 +25,11 @@ return [
         'scope-mine' => 'Mías',
         'scope-unassigned' => 'Sin asignar',
         'scope-all' => 'Todas',
+        'scope-closed' => 'Cerradas',
+        'close' => 'Cerrar',
+        'close-title' => 'Cerrar conversación',
+        'reopen' => 'Reabrir',
+        'closed-by-lead' => 'Se cerró porque el Lead se ganó o se perdió',
     ],
 
     'chat' => [

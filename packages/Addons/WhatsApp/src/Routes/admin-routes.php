@@ -41,6 +41,10 @@ Route::controller(InboxController::class)->prefix('whatsapp/inbox')->group(funct
     Route::post('{conversationId}/read', 'markRead')->name('admin.whatsapp.inbox.read');
 
     Route::post('{conversationId}/claim', 'claim')->name('admin.whatsapp.inbox.claim');
+
+    Route::post('{conversationId}/close', 'close')->name('admin.whatsapp.inbox.close');
+
+    Route::post('{conversationId}/reopen', 'reopen')->name('admin.whatsapp.inbox.reopen');
 });
 
 /**

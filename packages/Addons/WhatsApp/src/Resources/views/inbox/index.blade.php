@@ -113,6 +113,28 @@
                 opacity: 0.6;
             }
 
+            /* Sits next to the wait badge — dismisses a handled conversation
+               without leaving the row. */
+            .whatsapp-close-btn {
+                border-radius: 9999px;
+                color: #9ca3af;
+                cursor: pointer;
+                font-size: 16px;
+                font-weight: 600;
+                line-height: 1;
+                padding: 2px 6px;
+            }
+
+            .whatsapp-close-btn:hover {
+                background-color: #fee2e2;
+                color: #991b1b;
+            }
+
+            .dark .whatsapp-close-btn:hover {
+                background-color: #3f1d1d;
+                color: #fca5a5;
+            }
+
             .whatsapp-unread-dot {
                 background-color: #25d366;
                 border-radius: 9999px;
@@ -203,7 +225,7 @@
                     {{-- Without a Lead there is nothing to open, so the row
                          offers the one action that makes it openable. --}}
                     <button
-                        v-if="! conversation.lead_id"
+                        v-if="scope !== 'closed' && ! conversation.lead_id"
                         type="button"
                         class="whatsapp-claim-btn"
                         :disabled="claiming === conversation.id"
@@ -212,13 +234,43 @@
                         @{{ claiming === conversation.id ? claimingLabel : claimLabel }}
                     </button>
 
-                    <span
-                        v-else
-                        class="whatsapp-wait-badge"
-                        :class="{ 'whatsapp-wait-badge-ok': ! conversation.is_waiting }"
-                    >
-                        @{{ waitLabel(conversation) }}
-                    </span>
+                    <template v-else-if="scope === 'closed'">
+                        {{-- A Lead closing itself (won/lost) is undone from
+                             the Lead, not from here — this row can only
+                             explain why, not offer a button that would not
+                             do anything. --}}
+                        <span
+                            v-if="conversation.closed_by_lead"
+                            class="whatsapp-wait-badge whatsapp-wait-badge-ok"
+                            :title="closedByLeadLabel"
+                        >
+                            @{{ closedByLeadLabel }}
+                        </span>
+
+                        <button
+                            v-else
+                            type="button"
+                            class="whatsapp-claim-btn"
+                            @click.stop="reopen(conversation)"
+                        >
+                            @{{ reopenLabel }}
+                        </button>
+                    </template>
+
+                    <template v-else>
+                        <span
+                            class="whatsapp-wait-badge"
+                            :class="{ 'whatsapp-wait-badge-ok': ! conversation.is_waiting }"
+                        >
+                            @{{ waitLabel(conversation) }}
+                        </span>
+
+                        <span
+                            class="whatsapp-close-btn"
+                            :title="closeTitleLabel"
+                            @click.stop="close(conversation)"
+                        >&times;</span>
+                    </template>
                 </div>
                 </div>
             </div>
@@ -266,10 +318,14 @@
                         hiddenNumberLabel: @json(trans('whatsapp::app.chat.hidden-number')),
                         unassignedLabel: @json(trans('whatsapp::app.inbox.unassigned')),
                         handledLabel: @json(trans('whatsapp::app.inbox.handled')),
+                        closeTitleLabel: @json(trans('whatsapp::app.inbox.close-title')),
+                        reopenLabel: @json(trans('whatsapp::app.inbox.reopen')),
+                        closedByLeadLabel: @json(trans('whatsapp::app.inbox.closed-by-lead')),
                         tabs: [
                             { value: 'mine', label: @json(trans('whatsapp::app.inbox.scope-mine')) },
                             { value: 'unassigned', label: @json(trans('whatsapp::app.inbox.scope-unassigned')) },
                             { value: 'all', label: @json(trans('whatsapp::app.inbox.scope-all')) },
+                            { value: 'closed', label: @json(trans('whatsapp::app.inbox.scope-closed')) },
                         ],
                     };
                 },
@@ -349,6 +405,42 @@
 
                         this.$axios.post("{{ url('admin/whatsapp/inbox') }}/" + conversation.id + '/read')
                             .catch(() => {});
+                    },
+
+                    /**
+                     * Dismisses a handled conversation. Removed from the
+                     * local list right away rather than waiting for the next
+                     * poll — an agent who just closed it does not need to
+                     * see it linger for up to 15s.
+                     */
+                    close(conversation) {
+                        this.$axios.post("{{ url('admin/whatsapp/inbox') }}/" + conversation.id + '/close')
+                            .then(() => this.removeFromList(conversation))
+                            .catch((error) => {
+                                this.$emitter.emit('add-flash', {
+                                    type: 'error',
+                                    message: error.response?.data?.message ?? error.message,
+                                });
+                            });
+                    },
+
+                    reopen(conversation) {
+                        this.$axios.post("{{ url('admin/whatsapp/inbox') }}/" + conversation.id + '/reopen')
+                            .then(() => this.removeFromList(conversation))
+                            .catch((error) => {
+                                this.$emitter.emit('add-flash', {
+                                    type: 'error',
+                                    message: error.response?.data?.message ?? error.message,
+                                });
+                            });
+                    },
+
+                    removeFromList(conversation) {
+                        this.conversations = this.conversations.filter((c) => c.id !== conversation.id);
+
+                        if (this.selectedLeadId && conversation.lead_id === this.selectedLeadId) {
+                            this.selectedLeadId = null;
+                        }
                     },
 
                     waitLabel(conversation) {
