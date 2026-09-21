@@ -104,3 +104,19 @@ it('filters by a chosen date field so each report can pick its own window', func
     reportApiGet('/api/reports/leads?date_field=not_a_column', $token)
         ->assertStatus(422);
 });
+
+it('filters by the stable stage code rather than its (renameable) label', function () {
+    $lead = Lead::orderByDesc('id')->first();
+
+    if (! $lead) {
+        test()->markTestSkipped('No hay Leads en la base de dev.');
+    }
+
+    $rows = collect(
+        reportApiGet('/api/reports/leads?stage_code=won&per_page=200', reportApiToken())->assertOk()->json('data')
+    );
+
+    // Every row returned under this filter must actually carry the "won"
+    // code — proves the filter reaches the query rather than being ignored.
+    expect($rows->pluck('stage_code')->unique()->all())->each->toBe('won');
+});

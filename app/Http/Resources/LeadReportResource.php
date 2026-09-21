@@ -36,6 +36,15 @@ class LeadReportResource extends JsonResource
             'type' => $this->type?->name,
             'pipeline' => $this->pipeline?->name,
             'stage' => $this->stage?->name,
+            /**
+             * The stable identifier, not the label: `stage` is whatever
+             * text is configured in Settings > Pipelines and can be
+             * renamed or translated per install (PRODERI vs ACOFICUM), but
+             * `won`/`lost` are Krayin's reserved codes that every pipeline
+             * carries regardless of label — the only safe thing to filter
+             * or branch on in an external report.
+             */
+            'stage_code' => $this->stage?->code,
 
             'owner' => $this->user ? [
                 'id' => $this->user->id,

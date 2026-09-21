@@ -26,6 +26,7 @@ class LeadReportController extends Controller
             'date_field' => 'nullable|in:created_at,updated_at,closed_at,expected_close_date',
             'pipeline_id' => 'nullable|integer',
             'stage_id' => 'nullable|integer',
+            'stage_code' => 'nullable|string',
             'user_id' => 'nullable|integer',
             'status' => 'nullable|integer',
             'per_page' => 'nullable|integer|min:1|max:200',
@@ -44,6 +45,7 @@ class LeadReportController extends Controller
             ->when(isset($filters['to']), fn ($q) => $q->whereDate($dateField, '<=', $filters['to']))
             ->when(isset($filters['pipeline_id']), fn ($q) => $q->where('lead_pipeline_id', $filters['pipeline_id']))
             ->when(isset($filters['stage_id']), fn ($q) => $q->where('lead_pipeline_stage_id', $filters['stage_id']))
+            ->when(isset($filters['stage_code']), fn ($q) => $q->whereHas('stage', fn ($sq) => $sq->where('code', $filters['stage_code'])))
             ->when(isset($filters['user_id']), fn ($q) => $q->where('user_id', $filters['user_id']))
             ->when(isset($filters['status']), fn ($q) => $q->where('status', $filters['status']))
             ->orderByDesc('id');
