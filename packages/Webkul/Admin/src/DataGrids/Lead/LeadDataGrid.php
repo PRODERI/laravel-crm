@@ -116,6 +116,8 @@ class LeadDataGrid extends DataGrid
          * grid display (see prepareColumns) but included in the exported file.
          */
         if (request()->boolean('export')) {
+            $queryBuilder->addSelect('persons.emails');
+
             foreach ($this->getCustomAttributes() as $attribute) {
                 $valueColumn = AttributeValue::$attributeTypeFields[$attribute->type] ?? 'text_value';
 
@@ -351,6 +353,16 @@ class LeadDataGrid extends DataGrid
          * entered into custom fields can be exported alongside the built-in columns.
          */
         if (request()->boolean('export')) {
+            $this->addColumn([
+                'index' => 'emails',
+                'label' => trans('admin::app.leads.index.datagrid.email'),
+                'type' => 'string',
+                'searchable' => false,
+                'sortable' => false,
+                'filterable' => false,
+                'visibility' => false,
+            ]);
+
             foreach ($this->getCustomAttributes() as $attribute) {
                 $this->addColumn([
                     'index' => $attribute->code,

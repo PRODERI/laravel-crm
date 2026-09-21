@@ -1862,6 +1862,7 @@ return [
                 'date-to' => 'Fecha Hasta',
                 'created-at' => 'Creado En',
                 'fecha-venta' => 'Fecha de Venta',
+                'email' => 'Correo Electrónico',
                 'no' => 'No',
                 'yes' => 'Sí',
                 'delete' => 'Eliminar',
