@@ -4,6 +4,7 @@ namespace Webkul\Admin\Helpers\Reporting;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Webkul\Attribute\Models\Attribute;
 use Webkul\Lead\Repositories\LeadRepository;
 use Webkul\Lead\Repositories\PipelineRepository;
 use Webkul\Lead\Repositories\StageRepository;
@@ -89,7 +90,9 @@ class Lead extends AbstractReporting
 
         $period = $this->determinePeriod($period);
 
-        return $this->getOverTimeStats($this->startDate, $this->endDate, 'leads.id', 'closed_at', $period);
+        // fecha_venta, no closed_at — ver getTotalWonLeadValue(). Si no,
+        // esta línea de tendencia no sumaría lo mismo que el KPI de arriba.
+        return $this->getOverTimeStats($this->startDate, $this->endDate, 'leads.id', period: $period, dateIsFechaVenta: true);
     }
 
     /**
@@ -258,7 +261,13 @@ class Lead extends AbstractReporting
     }
 
     /**
-     * Retrieves average won lead value
+     * Retrieves average won lead value.
+     *
+     * Filtra por `fecha_venta` (custom field migrado de Bitrix24: la fecha
+     * real de venta/cobro), no por `created_at` — un lead puede haberse
+     * creado meses antes de venderse, así que "Ingresos Ganados" del rango
+     * seleccionado no reflejaba ventas reales del período. Ver conversación
+     * 2026-09-22.
      *
      * @param  Carbon  $startDate
      * @param  Carbon  $endDate
@@ -266,10 +275,14 @@ class Lead extends AbstractReporting
      */
     public function getTotalWonLeadValue($startDate, $endDate): ?float
     {
-        return $this->leadRepository
+        $query = $this->leadRepository
             ->resetModel()
-            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds)
-            ->whereBetween('created_at', [$startDate, $endDate])
+            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds);
+
+        $this->joinFechaVenta($query);
+
+        return $query
+            ->whereBetween('fecha_venta_values.date_value', [$startDate, $endDate])
             ->sum('lead_value');
     }
 
@@ -303,39 +316,74 @@ class Lead extends AbstractReporting
     }
 
     /**
-     * Retrieves total lead value by sources.
+     * Retrieves total lead value by sources. Filtra por `fecha_venta`, ver
+     * `getTotalWonLeadValue()`.
      */
     public function getTotalWonLeadValueBySources()
     {
-        return $this->leadRepository
+        $query = $this->leadRepository
             ->resetModel()
             ->select(
                 'lead_sources.name',
                 DB::raw('SUM(lead_value) as total')
             )
             ->leftJoin('lead_sources', 'leads.lead_source_id', '=', 'lead_sources.id')
-            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds)
-            ->whereBetween('leads.created_at', [$this->startDate, $this->endDate])
+            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds);
+
+        $this->joinFechaVenta($query);
+
+        return $query
+            ->whereBetween('fecha_venta_values.date_value', [$this->startDate, $this->endDate])
             ->groupBy('lead_source_id')
             ->get();
     }
 
     /**
-     * Retrieves total lead value by types.
+     * Retrieves total lead value by types. Filtra por `fecha_venta`, ver
+     * `getTotalWonLeadValue()`.
      */
     public function getTotalWonLeadValueByTypes()
     {
-        return $this->leadRepository
+        $query = $this->leadRepository
             ->resetModel()
             ->select(
                 'lead_types.name',
                 DB::raw('SUM(lead_value) as total')
             )
             ->leftJoin('lead_types', 'leads.lead_type_id', '=', 'lead_types.id')
-            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds)
-            ->whereBetween('leads.created_at', [$this->startDate, $this->endDate])
+            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds);
+
+        $this->joinFechaVenta($query);
+
+        return $query
+            ->whereBetween('fecha_venta_values.date_value', [$this->startDate, $this->endDate])
             ->groupBy('lead_type_id')
             ->get();
+    }
+
+    /**
+     * Joinea el atributo personalizado `fecha_venta` (EAV en
+     * attribute_values) filtrando también por `attribute_id`, no solo por
+     * entity_id/entity_type: cada lead tiene una fila en attribute_values
+     * por cada atributo personalizado (10 en este proyecto), así que unir
+     * solo por entity_id multiplicaría cada lead por ~10 filas — ese fue un
+     * bug real la primera vez que se implementó esto (ver conversación
+     * 2026-09-22, mismo problema en LeadDataGrid/LeadController). Left join,
+     * no inner: una negociación sin fila para este atributo (raro, pero
+     * posible en leads muy viejos) no debe desaparecer de listados que no
+     * filtran por fecha.
+     */
+    private function joinFechaVenta($query): void
+    {
+        $fechaVentaAttributeId = Attribute::where('code', 'fecha_venta')
+            ->where('entity_type', 'leads')
+            ->value('id');
+
+        $query->leftJoin('attribute_values as fecha_venta_values', function ($join) use ($fechaVentaAttributeId) {
+            $join->on('fecha_venta_values.entity_id', '=', 'leads.id')
+                ->where('fecha_venta_values.entity_type', '=', 'leads')
+                ->where('fecha_venta_values.attribute_id', '=', $fechaVentaAttributeId);
+        });
     }
 
     /**
@@ -364,26 +412,40 @@ class Lead extends AbstractReporting
      * @param  Carbon  $startDate
      * @param  Carbon  $endDate
      * @param  string  $valueColumn
-     * @param  string  $dateColumn
+     * @param  string  $dateColumn  Ignorado cuando $dateIsFechaVenta es true.
      * @param  string  $period
+     * @param  bool  $dateIsFechaVenta  Agrupa/filtra por el atributo
+     *                                   personalizado `fecha_venta` en vez
+     *                                   de una columna nativa de leads — ver
+     *                                   joinFechaVenta().
      */
-    public function getOverTimeStats($startDate, $endDate, $valueColumn, $dateColumn = 'created_at', $period = 'auto'): array
+    public function getOverTimeStats($startDate, $endDate, $valueColumn, $dateColumn = 'created_at', $period = 'auto', bool $dateIsFechaVenta = false): array
     {
         $period = $this->determinePeriod($period);
 
         $intervals = $this->generateTimeIntervals($startDate, $endDate, $period);
 
-        $groupColumn = $this->getGroupColumn($dateColumn, $period);
+        $qualifiedDateColumn = $dateIsFechaVenta ? 'fecha_venta_values.date_value' : $dateColumn;
+
+        $groupColumn = $this->getGroupColumn($qualifiedDateColumn, $period);
 
         $query = $this->leadRepository
             ->resetModel()
             ->select(
                 DB::raw("$groupColumn AS date"),
-                DB::raw('COUNT(DISTINCT id) AS count'),
+                // Calificado como leads.id: sin el prefijo queda ambiguo en
+                // cuanto se joinea attribute_values, que también tiene su
+                // propia columna id.
+                DB::raw('COUNT(DISTINCT leads.id) AS count'),
                 DB::raw('SUM('.\DB::getTablePrefix()."$valueColumn) AS total")
             )
-            ->whereIn('lead_pipeline_stage_id', $this->stageIds)
-            ->whereBetween($dateColumn, [$startDate, $endDate])
+            ->whereIn('lead_pipeline_stage_id', $this->stageIds);
+
+        if ($dateIsFechaVenta) {
+            $this->joinFechaVenta($query);
+        }
+
+        $query->whereBetween($qualifiedDateColumn, [$startDate, $endDate])
             ->groupBy(DB::raw($groupColumn))
             ->orderBy(DB::raw($groupColumn));
 
