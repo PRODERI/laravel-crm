@@ -69,6 +69,40 @@
             ></v-phone-component>
         </x-admin::form.control-group>
 
+        {{--
+            Cédula (persons.cedula custom field — see
+            App\Console\Commands\InstallContactAttributes). Editable only
+            while creating a brand new contact, same as email/phone/
+            organization above: the Lead form never updates an existing
+            Person (LeadRepository::create()/update() only look one up by id
+            here), so for a contact that already exists this field has to
+            stay read-only and point to Contacts > Personas > Editar instead
+            of silently doing nothing on save.
+        --}}
+        @php
+            $cedulaAttribute = app('Webkul\Attribute\Repositories\AttributeRepository')->findOneWhere([
+                'entity_type' => 'persons',
+                'code' => 'cedula',
+            ]);
+        @endphp
+
+        @if ($cedulaAttribute)
+            <x-admin::form.control-group>
+                <x-admin::form.control-group.label>
+                    {{ $cedulaAttribute->name }}
+                </x-admin::form.control-group.label>
+
+                <x-admin::form.control-group.control
+                    type="text"
+                    name="person[cedula]"
+                    v-model="person.cedula"
+                    ::disabled="person?.id ? true : false"
+                />
+
+                <x-admin::form.control-group.error control-name="person[cedula]" />
+            </x-admin::form.control-group>
+        @endif
+
         <!-- Person Organization -->
         <x-admin::form.control-group>
             <x-admin::form.control-group.label>
