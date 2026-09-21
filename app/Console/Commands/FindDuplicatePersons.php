@@ -105,7 +105,17 @@ class FindDuplicatePersons extends Command
             return;
         }
 
-        $keep = collect($persons)->sortByDesc(fn ($p) => [$p->leads_count, -$p->id])->first();
+        /**
+         * A real name beats leads/id every time: without this, a group like
+         * "WhatsApp 5551234" (1 placeholder lead) vs "Alexa Gómez" (1 real
+         * lead) tied on lead count and picked the lower id — which happened
+         * to be the placeholder — as the one to keep.
+         */
+        $keep = collect($persons)->sortByDesc(fn ($p) => [
+            $this->isPlaceholderName($p->name) ? 0 : 1,
+            $p->leads_count,
+            -$p->id,
+        ])->first();
         $merge = collect($persons)->reject(fn ($p) => $p->id === $keep->id)->pluck('id')->implode(' ');
 
         $this->line("    sugerido: php artisan crm:merge-persons {$keep->id} {$merge}");
