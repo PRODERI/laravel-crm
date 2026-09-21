@@ -16,8 +16,13 @@ use Webkul\User\Models\Role;
 use Webkul\User\Models\User;
 
 /**
- * One-shot import of the Bitrix24 "Negociaciones" CSV export into Krayin,
- * scoped to ACOFICUM's "GESTION AFILIADOS" pipeline.
+ * Import of the Bitrix24 "Negociaciones" CSV export into Krayin, scoped to
+ * ACOFICUM's "GESTION AFILIADOS" pipeline. Safe to re-run: a row whose
+ * `bitrix_deal_id` already exists as a Lead updates that Lead (stage,
+ * fechas, campos personalizados) instead of being skipped or duplicated —
+ * antes de 2026-09-22 se omitía en silencio, lo que le impedía promover un
+ * lead abierto a "Cerrado Ganado" simplemente reimportando (ver
+ * conciliación 2026-09-21).
  *
  * Scope agreed with the client (2026-09-19): only rows owned by Daniel
  * Arroyo or Mariana Marquez — the only two reps with a real account on
@@ -28,7 +33,9 @@ use Webkul\User\Models\User;
  *
  * Runs in dry-run mode (report only, no writes) unless --commit is passed,
  * so a rehearsal against a throwaway/local database never has to be
- * "undone" before the real run against production.
+ * "undone" before the real run against production. Dry-run now looks up
+ * existing `bitrix_deal_id`s too (not just commit mode), so its report of
+ * "Creados" vs "Actualizados" matches what --commit will actually do.
  */
 class ImportBitrixLeads extends Command
 {
@@ -155,6 +162,8 @@ class ImportBitrixLeads extends Command
 
     protected int $created = 0;
 
+    protected int $updated = 0;
+
     protected int $skipped = 0;
 
     protected int $errors = 0;
@@ -204,7 +213,8 @@ class ImportBitrixLeads extends Command
 
         $this->newLine();
         $this->info('Creados: '.$this->created);
-        $this->info('Omitidos (ya importados / sin datos válidos): '.$this->skipped);
+        $this->info('Actualizados (bitrix_deal_id ya existía): '.$this->updated);
+        $this->info('Omitidos (responsable/etapa inválidos): '.$this->skipped);
 
         if ($this->errors) {
             $this->error('Errores: '.$this->errors);
@@ -470,21 +480,22 @@ class ImportBitrixLeads extends Command
     {
         $bitrixDealId = $this->col($row, 'ID');
 
-        if ($this->commit && $bitrixDealId !== '') {
-            $existing = $this->leadRepository->getModel()
+        /**
+         * Se busca el lead existente también en dry-run (antes solo se
+         * buscaba en commit, lo que hacía que el reporte de dry-run
+         * mintiera "Creados: N" para filas que en realidad ya existían —
+         * ver conciliación 2026-09-21). Si existe, la fila actualiza ese
+         * lead en vez de crear uno nuevo: nunca duplica por bitrix_deal_id.
+         */
+        $existingLead = $bitrixDealId !== ''
+            ? $this->leadRepository->getModel()
                 ->newQuery()
                 ->whereHas('attribute_values', function ($q) use ($bitrixDealId) {
                     $q->whereHas('attribute', fn ($q2) => $q2->where('code', 'bitrix_deal_id'))
                         ->where('text_value', $bitrixDealId);
                 })
-                ->exists();
-
-            if ($existing) {
-                $this->skipped++;
-
-                return;
-            }
-        }
+                ->first()
+            : null;
 
         $ownerName = $this->col($row, 'Responsable');
         $ownerId = $this->ownerIds[$ownerName] ?? null;
@@ -523,7 +534,7 @@ class ImportBitrixLeads extends Command
             'lead_pipeline_stage_id' => $stageId,
             'lead_source_id' => $sourceId,
             'lead_type_id' => $this->leadTypeId,
-            'expected_close_date' => $this->parseDate($this->col($row, 'Fecha de cierre'), false),
+            'expected_close_date' => $this->parseDate($this->col($row, 'Fecha de cierre'), false, 'Fecha de cierre'),
             'person' => ['id' => $personId],
             'entity_type' => 'leads',
             'bitrix_deal_id' => $bitrixDealId,
@@ -534,10 +545,17 @@ class ImportBitrixLeads extends Command
          * stage is won/lost, but create() doesn't — these rows are
          * historical closed deals, so that gets set explicitly here,
          * falling back to "Modificado" when "Fecha de cierre" is blank.
+         *
+         * Nota para el camino de UPDATE (lead ya existente): si acá queda
+         * `null` (ni Fecha de cierre ni Modificado) y la etapa es won/lost,
+         * `LeadRepository::update()` lo reemplaza igual por `now()` — es un
+         * comportamiento propio del núcleo de Krayin, no de este comando.
+         * No afecta ninguna fila de esta migración porque todas traen
+         * alguna de las dos fechas.
          */
         if (in_array($this->stageCodes[$stageName] ?? null, ['won', 'lost'])) {
-            $data['closed_at'] = $this->parseDate($this->col($row, 'Fecha de cierre'), false)
-                ?? $this->parseDate($this->col($row, 'Modificado'), true);
+            $data['closed_at'] = $this->parseDate($this->col($row, 'Fecha de cierre'), false, 'Fecha de cierre')
+                ?? $this->parseDate($this->col($row, 'Modificado'), true, 'Modificado');
         }
 
         foreach (self::CUSTOM_FIELD_MAP as $csvColumn => [$code, $kind]) {
@@ -557,19 +575,25 @@ class ImportBitrixLeads extends Command
 
         $fechaVenta = $this->col($row, 'Fecha de la Venta') ?: $this->col($row, 'Fecha De la Venta');
         if ($fechaVenta !== '') {
-            $data['fecha_venta'] = $this->parseDate($fechaVenta, false);
+            $data['fecha_venta'] = $this->parseDate($fechaVenta, false, 'Fecha de la Venta');
         }
 
         if (! $this->commit) {
-            $this->created++;
+            $existingLead ? $this->updated++ : $this->created++;
 
             return;
         }
 
-        $lead = $this->leadRepository->create($data);
+        if ($existingLead) {
+            $lead = $this->leadRepository->update($data, $existingLead->id);
+            $this->updated++;
+        } else {
+            $lead = $this->leadRepository->create($data);
+            $this->created++;
+        }
 
-        $createdAt = $this->parseDate($this->col($row, 'Creado'), true);
-        $updatedAt = $this->parseDate($this->col($row, 'Modificado'), true) ?: $createdAt;
+        $createdAt = $this->parseDate($this->col($row, 'Creado'), true, 'Creado');
+        $updatedAt = $this->parseDate($this->col($row, 'Modificado'), true, 'Modificado') ?: $createdAt;
 
         if ($createdAt) {
             $lead->newQuery()->where('id', $lead->id)->update([
@@ -577,8 +601,6 @@ class ImportBitrixLeads extends Command
                 'updated_at' => $updatedAt,
             ]);
         }
-
-        $this->created++;
     }
 
     /**
@@ -700,7 +722,7 @@ class ImportBitrixLeads extends Command
 
         $this->personCache['uid:'.$computedUniqueId] = $person->id;
 
-        $createdAt = $this->parseDate($this->col($row, 'Contacto: Creado el'), true);
+        $createdAt = $this->parseDate($this->col($row, 'Contacto: Creado el'), true, 'Contacto: Creado el');
         if ($createdAt) {
             $person->newQuery()->where('id', $person->id)->update(['created_at' => $createdAt]);
         }
@@ -757,21 +779,45 @@ class ImportBitrixLeads extends Command
         return (float) preg_replace('/[^\d.\-]/', '', $value);
     }
 
-    protected function parseDate(string $value, bool $withTime): ?string
+    /**
+     * Formatos aceptados, en orden de intento: el de Bitrix (`d/m/Y[ h:i:s a]`)
+     * y el ISO que produce cualquier export o script que no pase por Bitrix
+     * directamente (`Y-m-d[ H:i:s]`). Hasta 2026-09-21 un valor en un formato
+     * no reconocido se descartaba en silencio (quedaba `null`) — así 35 filas
+     * de un import real perdieron `fecha_venta`, `closed_at` y `created_at`
+     * porque venían en ISO en vez de `d/m/Y` (ver conciliación 2026-09-21).
+     */
+    protected const DATE_FORMATS = [
+        true => ['d/m/Y h:i:s a', 'Y-m-d H:i:s'],
+        false => ['d/m/Y', 'Y-m-d'],
+    ];
+
+    /**
+     * $column es solo para el mensaje de error — identifica en qué columna
+     * del CSV está el valor que no se pudo interpretar, para que el reporte
+     * de fila apunte directo al dato malo en vez de obligar a adivinar.
+     */
+    protected function parseDate(string $value, bool $withTime, string $column = ''): ?string
     {
         if ($value === '') {
             return null;
         }
 
-        try {
-            $date = $withTime
-                ? Carbon::createFromFormat('d/m/Y h:i:s a', $value)
-                : Carbon::createFromFormat('d/m/Y', $value);
-        } catch (\Throwable) {
-            return null;
+        foreach (self::DATE_FORMATS[$withTime] as $format) {
+            try {
+                $date = Carbon::createFromFormat($format, $value);
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if ($date !== false) {
+                return $date->format($withTime ? 'Y-m-d H:i:s' : 'Y-m-d');
+            }
         }
 
-        return $date ? $date->format($withTime ? 'Y-m-d H:i:s' : 'Y-m-d') : null;
+        throw new \RuntimeException(
+            'columna "'.($column ?: '?').'": la fecha "'.$value.'" no coincide con ningún formato reconocido (d/m/Y[ h:i:s a] o Y-m-d[ H:i:s])'
+        );
     }
 
     protected function col(array $row, string $column): string
