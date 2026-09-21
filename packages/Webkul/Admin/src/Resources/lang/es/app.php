@@ -1861,6 +1861,7 @@ return [
                 'rotten-lead' => 'Lead Podrido',
                 'date-to' => 'Fecha Hasta',
                 'created-at' => 'Creado En',
+                'fecha-venta' => 'Fecha de Venta',
                 'no' => 'No',
                 'yes' => 'Sí',
                 'delete' => 'Eliminar',
@@ -1884,6 +1885,7 @@ return [
                     'expected-close-date' => 'Fecha de Cierre Esperada',
                     'date-to' => 'Fecha Hasta',
                     'created-at' => 'Creado En',
+                    'fecha-venta' => 'Fecha de Venta',
                 ],
                 'toolbar' => [
                     'search' => [

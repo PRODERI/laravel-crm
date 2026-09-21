@@ -72,6 +72,7 @@ class LeadDataGrid extends DataGrid
                 'tags.name as tag_name',
                 'lead_pipelines.rotten_days as pipeline_rotten_days',
                 'lead_pipeline_stages.code as stage_code',
+                'fecha_venta_values.date_value as fecha_venta',
                 DB::raw('CASE WHEN DATEDIFF(NOW(),'.$tablePrefix.'leads.created_at) >='.$tablePrefix.'lead_pipelines.rotten_days THEN 1 ELSE 0 END as rotten_lead'),
             )
             ->leftJoin('users', 'leads.user_id', '=', 'users.id')
@@ -82,6 +83,30 @@ class LeadDataGrid extends DataGrid
             ->leftJoin('lead_pipelines', 'leads.lead_pipeline_id', '=', 'lead_pipelines.id')
             ->leftJoin('lead_tags', 'leads.id', '=', 'lead_tags.lead_id')
             ->leftJoin('tags', 'tags.id', '=', 'lead_tags.tag_id')
+            /**
+             * `fecha_venta` es un atributo personalizado (EAV en attribute_values,
+             * no una columna de leads) migrado de Bitrix24 — ver
+             * App\Console\Commands\InstallSalesAttributes. Se joinea acá para
+             * poder filtrar/ordenar por él igual que por created_at o
+             * expected_close_date, que sí son columnas nativas.
+             *
+             * El join filtra por `attribute_id` (resuelto una sola vez abajo),
+             * no solo por entity_id/entity_type: cada lead tiene una fila en
+             * attribute_values POR CADA atributo personalizado (10 en este
+             * proyecto), así que unir solo por entity_id multiplica cada lead
+             * por ~10 filas. La unicidad real es (entity_type, entity_id,
+             * attribute_id) — fijar también attribute_id es lo que garantiza
+             * como mucho una fila por lead.
+             */
+            ->leftJoin('attribute_values as fecha_venta_values', function ($join) {
+                $fechaVentaAttributeId = Attribute::where('code', 'fecha_venta')
+                    ->where('entity_type', 'leads')
+                    ->value('id');
+
+                $join->on('fecha_venta_values.entity_id', '=', 'leads.id')
+                    ->where('fecha_venta_values.entity_type', '=', 'leads')
+                    ->where('fecha_venta_values.attribute_id', '=', $fechaVentaAttributeId);
+            })
             ->groupBy('leads.id')
             ->where('leads.lead_pipeline_id', $this->pipeline->id);
 
@@ -126,6 +151,7 @@ class LeadDataGrid extends DataGrid
         $this->addFilter('tag_name', 'tags.name');
         $this->addFilter('expected_close_date', 'leads.expected_close_date');
         $this->addFilter('created_at', 'leads.created_at');
+        $this->addFilter('fecha_venta', 'fecha_venta_values.date_value');
         $this->addFilter('rotten_lead', DB::raw('DATEDIFF(NOW(), '.$tablePrefix.'leads.created_at) >= '.$tablePrefix.'lead_pipelines.rotten_days'));
 
         return $queryBuilder;
@@ -305,6 +331,19 @@ class LeadDataGrid extends DataGrid
             'sortable' => true,
             'filterable' => true,
             'filterable_type' => 'date_range',
+        ]);
+
+        $this->addColumn([
+            'index' => 'fecha_venta',
+            'label' => trans('admin::app.leads.index.datagrid.fecha-venta'),
+            'type' => 'date',
+            'searchable' => false,
+            'sortable' => true,
+            'filterable' => true,
+            'filterable_type' => 'date_range',
+            'closure' => function ($row) {
+                return $row->fecha_venta ?: '--';
+            },
         ]);
 
         /**

@@ -134,7 +134,13 @@ class LeadController extends Controller
                     'pipeline.stages',
                     'stage',
                     'attribute_values',
-                ])->orderBy('updated_at', 'desc')->paginate(10)),
+                /**
+                 * Calificado como `leads.updated_at`: sin el prefijo, esta
+                 * columna quedaba ambigua apenas se agregaba el join a
+                 * `attributes` (filtro de fecha_venta), que también tiene su
+                 * propio `updated_at`.
+                 */
+                ])->orderBy('leads.updated_at', 'desc')->paginate(10)),
 
                 'meta' => [
                     'current_page' => $paginator->currentPage(),
@@ -692,6 +698,19 @@ class LeadController extends Controller
                 'sortable' => true,
                 'visibility' => true,
             ],
+            [
+                'index' => 'fecha_venta',
+                'label' => trans('admin::app.leads.index.kanban.columns.fecha-venta'),
+                'type' => 'date',
+                'searchable' => false,
+                'search_field' => 'between',
+                'filterable' => true,
+                'filterable_type' => 'date_range',
+                'filterable_options' => DateRangeOptionEnum::options(),
+                'allow_multiple_values' => true,
+                'sortable' => true,
+                'visibility' => true,
+            ],
         ];
     }
 
@@ -714,6 +733,10 @@ class LeadController extends Controller
                 continue;
             }
 
+            if ($index === 'fecha_venta') {
+                $this->joinFechaVenta($query);
+            }
+
             $column = new DateColumn([
                 'index' => $index,
                 'label' => $index,
@@ -730,13 +753,56 @@ class LeadController extends Controller
 
     /**
      * Returns the kanban date columns, mapped to their qualified table column name.
+     *
+     * `fecha_venta` no es una columna real de `leads` — es un atributo
+     * personalizado (EAV), así que su "columna calificada" solo existe una
+     * vez que `joinFechaVenta()` agregó el join correspondiente al query.
      */
     private function getKanbanDateColumns(): array
     {
         return [
             'expected_close_date' => 'leads.expected_close_date',
             'created_at' => 'leads.created_at',
+            'fecha_venta' => 'fecha_venta_values.date_value',
         ];
+    }
+
+    /**
+     * `fecha_venta` vive en `attribute_values` (EAV), no en `leads`, así que
+     * el filtro de rango genérico (`Webkul\DataGrid\ColumnTypes\Date`, que
+     * solo sabe hacer `whereBetween` sobre una columna ya presente en el
+     * query) necesita este join agregado a mano. Ver también
+     * `LeadDataGrid::prepareQueryBuilder()`, que resuelve lo mismo para la
+     * vista de lista de Leads.
+     *
+     * El join filtra por `attribute_id` (resuelto una sola vez acá), no solo
+     * por entity_id/entity_type: cada lead tiene una fila en attribute_values
+     * POR CADA atributo personalizado (10 en este proyecto), así que unir
+     * solo por entity_id multiplica cada lead por ~10 filas — eso fue justo
+     * el bug real la primera vez que se probó esto (ver conversación
+     * 2026-09-22). Fijar también attribute_id es lo que garantiza como mucho
+     * una fila por lead (entity_type + entity_id + attribute_id es único).
+     *
+     * `select('leads.*')` es obligatorio: este query (a diferencia del de
+     * LeadDataGrid, que ya trae su propio addSelect explícito) hidrata el
+     * modelo Lead con un `SELECT *` implícito. Sin restringirlo, las columnas
+     * de `attribute_values` (que incluye columnas genéricas como `type` o
+     * `id`, reusadas por muchas tablas) se cuelan en los atributos del
+     * modelo y pisan relaciones de Lead antes de que los Resources las
+     * resuelvan.
+     */
+    private function joinFechaVenta($query): void
+    {
+        $fechaVentaAttributeId = $this->attributeRepository
+            ->findOneWhere(['code' => 'fecha_venta', 'entity_type' => 'leads'])
+            ?->id;
+
+        $query->select('leads.*')
+            ->leftJoin('attribute_values as fecha_venta_values', function ($join) use ($fechaVentaAttributeId) {
+                $join->on('fecha_venta_values.entity_id', '=', 'leads.id')
+                    ->where('fecha_venta_values.entity_type', '=', 'leads')
+                    ->where('fecha_venta_values.attribute_id', '=', $fechaVentaAttributeId);
+            });
     }
 
     /**
