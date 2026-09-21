@@ -189,7 +189,9 @@
                         
                         lead:  @json($lead),  
 
-                        person:  @json($lead->person),  
+                        person:  @json($lead->person),
+
+                        products: @json($lead->products),
 
                         tabs: [
                             { id: 'lead-details', label: "@lang('admin::app.leads.edit.details')" },
