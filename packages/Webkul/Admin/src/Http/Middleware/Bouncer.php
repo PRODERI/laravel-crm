@@ -148,6 +148,12 @@ class Bouncer
             'admin.user.account.update',
             'admin.datagrid.look_up',
             'admin.settings.attributes.check_unique_validation',
+            /**
+             * Not user *management* — only the name/email/image lookup any
+             * role needs to pick an owner (including themselves) on a Person,
+             * Lead, etc. `UserResource` exposes no privileged fields.
+             */
+            'admin.settings.users.search',
             'admin.datagrid.saved_filters.index',
             'admin.datagrid.saved_filters.store',
             'admin.datagrid.saved_filters.update',
