@@ -171,9 +171,9 @@
 
                                 return true;
                             } catch (error) {
-                                console.error('Error checking email: ', error);
+                                console.error('Error checking phone number: ', error);
 
-                                return 'Error validating email. Please try again.';
+                                return 'Error validating phone number. Please try again.';
                             }
                         } else {
                             return true;

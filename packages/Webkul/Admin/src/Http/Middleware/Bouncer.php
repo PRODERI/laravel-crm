@@ -147,6 +147,7 @@ class Bouncer
             'admin.user.account.edit',
             'admin.user.account.update',
             'admin.datagrid.look_up',
+            'admin.settings.attributes.check_unique_validation',
             'admin.datagrid.saved_filters.index',
             'admin.datagrid.saved_filters.store',
             'admin.datagrid.saved_filters.update',
