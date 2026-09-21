@@ -57,6 +57,7 @@ return [
         'yesterday' => 'Yesterday',
         'hidden-number' => 'Number hidden by WhatsApp',
         'owner' => 'Handled by :name',
+        'open-lead' => 'View Lead',
     ],
 
     'mail' => [

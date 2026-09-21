@@ -287,6 +287,7 @@
                     v-if="selectedLeadId"
                     :key="selectedLeadId"
                     :lead-id="selectedLeadId"
+                    show-open-lead
                 ></v-whatsapp-thread>
 
                 <p

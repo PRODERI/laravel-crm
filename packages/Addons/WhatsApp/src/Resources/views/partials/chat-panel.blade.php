@@ -302,11 +302,26 @@
                     </div>
                 </div>
 
-                <span
-                    v-if="showClose"
-                    class="icon-cross-large cursor-pointer text-3xl hover:rounded-md hover:bg-gray-200 dark:text-white dark:hover:bg-gray-950"
-                    @click="$emit('close')"
-                ></span>
+                <div class="flex shrink-0 items-center gap-1">
+                    {{--
+                        Only offered from the inbox (`show-open-lead`): inside
+                        the Lead's own chat modal this would link back to the
+                        page it is already floating over.
+                    --}}
+                    <a
+                        v-if="showOpenLead"
+                        :href="leadUrl"
+                        target="_blank"
+                        :title="openLeadLabel"
+                        class="icon-eye cursor-pointer rounded-md p-1.5 text-2xl hover:bg-gray-200 dark:text-white dark:hover:bg-gray-950"
+                    ></a>
+
+                    <span
+                        v-if="showClose"
+                        class="icon-cross-large cursor-pointer text-3xl hover:rounded-md hover:bg-gray-200 dark:text-white dark:hover:bg-gray-950"
+                        @click="$emit('close')"
+                    ></span>
+                </div>
             </div>
 
             <div
@@ -438,6 +453,7 @@
             props: {
                 leadId: [String, Number],
                 showClose: { type: Boolean, default: false },
+                showOpenLead: { type: Boolean, default: false },
             },
 
             data() {
@@ -449,6 +465,7 @@
                     sending: false,
                     attachment: null,
                     pollTimer: null,
+                    openLeadLabel: @json(trans('whatsapp::app.chat.open-lead')),
                     attachLabel: @json(trans('whatsapp::app.chat.attach-btn')),
                     emptyLabel: @json(trans('whatsapp::app.chat.empty')),
                     placeholderLabel: @json(trans('whatsapp::app.chat.placeholder')),
@@ -477,6 +494,10 @@
             },
 
             computed: {
+                leadUrl() {
+                    return "{{ url('admin/leads/view') }}/" + this.leadId;
+                },
+
                 contactInitial() {
                     const name = this.contact?.name ?? '';
                     const initial = name.trim().charAt(0);
