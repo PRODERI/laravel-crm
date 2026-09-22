@@ -21,7 +21,7 @@ class ReportTokenController extends Controller
 {
     public function index(): View
     {
-        return view('admin.settings.report-tokens.index', [
+        return view('crm::settings.report-tokens.index', [
             'tokens' => $this->tokens(),
         ]);
     }

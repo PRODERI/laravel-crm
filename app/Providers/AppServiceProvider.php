@@ -28,6 +28,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        /**
+         * Views live under `app/` rather than `resources/views`, because
+         * `resources/views/.gitignore` ignores that whole directory in this
+         * Krayin layout — everything there is expected to come from a
+         * package. A view left in it is never committed, so it works locally
+         * and 500s in production with "view not found".
+         */
+        $this->loadViewsFrom(base_path('app/Resources/views'), 'crm');
+
         Breadcrumbs::for('settings.report_tokens', function (BreadcrumbTrail $trail) {
             $trail->parent('settings');
 
