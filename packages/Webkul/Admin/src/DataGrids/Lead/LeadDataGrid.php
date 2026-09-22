@@ -121,9 +121,28 @@ class LeadDataGrid extends DataGrid
             foreach ($this->getCustomAttributes() as $attribute) {
                 $valueColumn = AttributeValue::$attributeTypeFields[$attribute->type] ?? 'text_value';
 
+                /**
+                 * Boolean fields (e.g. `retencion`) store 1/0, and `select`
+                 * fields (e.g. `tipo_afiliado`) store the option *id* in
+                 * `integer_value` — neither means anything in a spreadsheet.
+                 * These only reshape what the export SELECT returns;
+                 * attribute_values/attribute_options are never touched.
+                 */
+                $optionsJoin = '';
+
+                if ($attribute->type === 'boolean') {
+                    $selectedValue = "CASE {$tablePrefix}attribute_values.{$valueColumn} WHEN 1 THEN 'Sí' WHEN 0 THEN 'No' ELSE NULL END";
+                } elseif ($attribute->type === 'select') {
+                    $selectedValue = $tablePrefix.'attribute_options.name';
+                    $optionsJoin = ' LEFT JOIN '.$tablePrefix.'attribute_options ON '.$tablePrefix.'attribute_options.id = '.$tablePrefix.'attribute_values.'.$valueColumn;
+                } else {
+                    $selectedValue = $tablePrefix.'attribute_values.'.$valueColumn;
+                }
+
                 $queryBuilder->addSelect(DB::raw(
-                    '(SELECT '.$tablePrefix.'attribute_values.'.$valueColumn.
+                    '(SELECT '.$selectedValue.
                     ' FROM '.$tablePrefix.'attribute_values'.
+                    $optionsJoin.
                     ' WHERE '.$tablePrefix.'attribute_values.entity_id = '.$tablePrefix.'leads.id'.
                     ' AND '.$tablePrefix.'attribute_values.attribute_id = '.(int) $attribute->id.
                     ' AND '.$tablePrefix."attribute_values.entity_type = 'leads'".

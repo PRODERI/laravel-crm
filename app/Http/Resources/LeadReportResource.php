@@ -114,6 +114,16 @@ class LeadReportResource extends JsonResource
             return $attribute->type === 'select' ? ($labels[0] ?? null) : $labels;
         }
 
+        /**
+         * `retencion` and any other boolean field store 1/0, which a report
+         * would show verbatim — meaningless outside this database and easy
+         * to misread as a count. "Sí"/"No" is what the source data (and the
+         * toggle in the UI) actually mean.
+         */
+        if ($attribute->type === 'boolean') {
+            return $value ? 'Sí' : 'No';
+        }
+
         return $value;
     }
 }
