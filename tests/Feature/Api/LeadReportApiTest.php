@@ -10,9 +10,9 @@ use Webkul\Lead\Models\Lead;
  * reporting endpoints are read-only, so the only state written here is a set
  * of custom values on one Lead, removed again in `finally`.
  */
-function reportApiToken(): string
+function reportApiToken(array $abilities = ['*']): string
 {
-    return getDefaultAdmin()->createToken('test-reports')->plainTextToken;
+    return getDefaultAdmin()->createToken('test-reports', $abilities)->plainTextToken;
 }
 
 function reportApiGet(string $uri, ?string $token = null)
@@ -32,6 +32,33 @@ afterEach(function () {
 
 it('refuses the reporting feed without a token', function () {
     reportApiGet('/api/reports/leads')->assertUnauthorized();
+});
+
+/**
+ * `auth:sanctum` only proves a token is real. Without an ability check, any
+ * token issued anywhere in the app could read every customer in the CRM.
+ */
+it('refuses a valid token that was not issued for reporting', function () {
+    $token = reportApiToken(['something:else']);
+
+    reportApiGet('/api/reports/leads', $token)->assertForbidden();
+    reportApiGet('/api/reports/lead-fields', $token)->assertForbidden();
+});
+
+it('accepts a token carrying the reporting ability', function () {
+    $token = reportApiToken([App\Console\Commands\IssueApiToken::ABILITY]);
+
+    reportApiGet('/api/reports/leads', $token)->assertOk();
+    reportApiGet('/api/reports/lead-fields', $token)->assertOk();
+});
+
+/**
+ * Tokens minted before abilities existed hold Sanctum's `['*']`. They have to
+ * keep working, or tightening this would have cut off the reporting app that
+ * is running on one right now.
+ */
+it('still accepts a pre-existing wildcard token', function () {
+    reportApiGet('/api/reports/leads', reportApiToken(['*']))->assertOk();
 });
 
 it('publishes the custom field catalogue so reports need not hardcode it', function () {

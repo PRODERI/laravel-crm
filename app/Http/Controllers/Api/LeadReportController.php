@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Console\Commands\IssueApiToken;
 use App\Http\Resources\LeadReportResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -20,6 +21,8 @@ class LeadReportController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $this->authorizeToken($request);
+
         $filters = $request->validate([
             'from' => 'nullable|date',
             'to' => 'nullable|date|after_or_equal:from',
@@ -61,8 +64,10 @@ class LeadReportController extends Controller
      * read this instead of hardcoding a list that goes stale the moment
      * somebody adds a field in Settings.
      */
-    public function fields(): array
+    public function fields(Request $request): array
     {
+        $this->authorizeToken($request);
+
         $attributes = app(\Webkul\Attribute\Repositories\AttributeRepository::class)
             ->findWhere(['entity_type' => 'leads', 'is_user_defined' => 1]);
 
@@ -74,5 +79,23 @@ class LeadReportController extends Controller
                 'options' => $attribute->options->pluck('name')->values(),
             ])->values()->toArray(),
         ];
+    }
+
+    /**
+     * `auth:sanctum` only proves the token is real, not that it was issued
+     * for this. Tokens from `crm:api-token` carry `reports:read` and nothing
+     * else, so a token minted for some other purpose cannot read the whole
+     * customer list through here.
+     *
+     * Tokens issued before abilities existed hold Sanctum's `['*']`, which
+     * satisfies any check — they keep working until they are rotated.
+     */
+    protected function authorizeToken(Request $request): void
+    {
+        abort_unless(
+            $request->user()?->tokenCan(IssueApiToken::ABILITY),
+            403,
+            'This token is not authorised to read the reporting feed.'
+        );
     }
 }
