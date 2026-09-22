@@ -61,15 +61,14 @@ class ReportTokenController extends Controller
 
     public function destroy(Request $request, int $id): RedirectResponse
     {
-        $token = PersonalAccessToken::query()
-            ->where('id', $id)
-            ->whereJsonContains('abilities', IssueApiToken::ABILITY)
-            ->first();
-
         /**
-         * Scoped to reporting tokens so this screen cannot be used to revoke
-         * tokens that belong to some other part of the app.
+         * The same query the list is built from, so the screen can always
+         * revoke exactly what it shows. Keeping two separate predicates is
+         * what made wildcard tokens appear in the list with a Revoke button
+         * that answered 404 — and those are the ones most worth rotating.
          */
+        $token = $this->reportingTokens()->where('id', $id)->first();
+
         if (! $token) {
             abort(404);
         }
@@ -80,19 +79,27 @@ class ReportTokenController extends Controller
     }
 
     /**
-     * Only reporting tokens, newest first. Tokens issued before abilities
-     * existed carry `['*']` and are listed too — they still work, so hiding
-     * them would hide the one most worth rotating.
+     * Reporting tokens, newest first.
      */
     protected function tokens()
     {
-        return PersonalAccessToken::query()
+        return $this->reportingTokens()
             ->with('tokenable')
-            ->where(function ($query) {
-                $query->whereJsonContains('abilities', IssueApiToken::ABILITY)
-                    ->orWhereJsonContains('abilities', '*');
-            })
             ->orderByDesc('created_at')
             ->get();
+    }
+
+    /**
+     * What this screen considers its own: tokens carrying the reporting
+     * ability, plus the wildcard tokens issued before abilities existed.
+     * Anything else belongs to another part of the app and is neither listed
+     * nor revocable from here.
+     */
+    protected function reportingTokens()
+    {
+        return PersonalAccessToken::query()->where(function ($query) {
+            $query->whereJsonContains('abilities', IssueApiToken::ABILITY)
+                ->orWhereJsonContains('abilities', '*');
+        });
     }
 }

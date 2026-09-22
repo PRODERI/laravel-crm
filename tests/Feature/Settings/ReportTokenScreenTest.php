@@ -80,6 +80,26 @@ it('revokes a token from the screen', function () {
 });
 
 /**
+ * The list shows wildcard tokens on purpose — they predate abilities and are
+ * the ones most worth rotating — so revoking has to accept the same set it
+ * shows. Listing a token you cannot delete is a dead button.
+ */
+it('revokes a legacy wildcard token', function () {
+    $token = getDefaultAdmin()->createToken('screen-test-legacy', ['*']);
+
+    test()->actingAs(getDefaultAdmin())
+        ->get(route('admin.settings.report_tokens.index'))
+        ->assertOk()
+        ->assertSee('screen-test-legacy');
+
+    test()->actingAs(getDefaultAdmin())
+        ->delete(route('admin.settings.report_tokens.destroy', $token->accessToken->id))
+        ->assertRedirect();
+
+    expect(PersonalAccessToken::find($token->accessToken->id))->toBeNull();
+});
+
+/**
  * The screen must not become a way to revoke tokens belonging to other parts
  * of the app just by guessing an id.
  */
