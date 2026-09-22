@@ -4,7 +4,11 @@ return [
     'title' => 'Reporting API tokens',
     'title-info' => 'Issue and revoke the tokens the reporting app uses.',
 
-    'intro' => 'These tokens grant read access to the reporting feed (:endpoint). Each is shown once: only a hash is stored, so it cannot be read back.',
+    'generate-title' => 'Generate a token',
+    'intro' => 'Grants read access to the reporting feed (:endpoint). Shown once: only a hash is stored, so it cannot be read back.',
+
+    'list-title' => 'Issued tokens',
+    'list-info' => 'Rotate a token before it expires: generate the new one, update the reporting app, and only then revoke the old one.',
 
     'generate-btn' => 'Generate token',
     'name' => 'Name',

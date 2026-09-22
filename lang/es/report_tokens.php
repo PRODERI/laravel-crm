@@ -4,7 +4,11 @@ return [
     'title' => 'Tokens de la API de reportes',
     'title-info' => 'Emitir y revocar los tokens que consume la app de reportes.',
 
-    'intro' => 'Estos tokens dan lectura al feed de reportes (:endpoint). Se muestran una sola vez: en la base quedan hasheados y no se pueden volver a ver.',
+    'generate-title' => 'Generar un token',
+    'intro' => 'Da acceso de lectura al feed de reportes (:endpoint). Se muestra una sola vez: en la base queda hasheado y no se puede volver a ver.',
+
+    'list-title' => 'Tokens emitidos',
+    'list-info' => 'Rotá un token antes de que venza: generá el nuevo, actualizalo en la app de reportes y recién ahí revocá el viejo.',
 
     'generate-btn' => 'Generar token',
     'name' => 'Nombre',
