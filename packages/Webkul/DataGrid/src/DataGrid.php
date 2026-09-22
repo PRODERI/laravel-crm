@@ -278,7 +278,17 @@ abstract class DataGrid
 
         $this->setExportable(true);
 
-        $this->exportFile = Excel::download(new DataGridExport($this), Str::random(36).'.'.$format);
+        /**
+         * `Str::random(36)` made every download indistinguishable in the
+         * browser's download history (e.g. "nmmxw.xlsx" for two different
+         * Leads exports). A code from the grid class plus today's date lets
+         * someone tell exports apart without opening each file.
+         */
+        $code = Str::snake(str_replace('DataGrid', '', class_basename($this)));
+
+        $fileName = $code.'_'.now()->format('Y-m-d').'.'.$format;
+
+        $this->exportFile = Excel::download(new DataGridExport($this), $fileName);
 
         $this->dispatchEvent('export_file.set.after', $this);
     }
