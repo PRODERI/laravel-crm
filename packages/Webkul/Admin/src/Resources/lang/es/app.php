@@ -1827,6 +1827,15 @@ return [
         ],
     ],
     'leads' => [
+        /**
+         * Referenciadas por LeadForm::messages() pero nunca definidas en el
+         * paquete original, así que el formulario mostraba la clave cruda
+         * ("admin::app.leads.product-name-required") en vez del mensaje.
+         */
+        'selected-product-not-exist' => 'El producto seleccionado ya no existe.',
+        'product-name-required' => 'Elegí un producto de la lista.',
+        'product-price-required' => 'Indicá el precio del producto.',
+        'product-quantity-required' => 'Indicá la cantidad del producto.',
         'create-success' => 'Lead creado exitosamente.',
         'update-success' => 'Lead actualizado exitosamente.',
         'update-failed' => 'No se pueden eliminar los clientes potenciales.',

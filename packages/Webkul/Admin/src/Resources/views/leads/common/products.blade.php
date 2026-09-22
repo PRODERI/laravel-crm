@@ -85,9 +85,20 @@
             <!-- Product Name -->
             <x-admin::table.td>
                 <x-admin::form.control-group class="!mb-0">
+                    {{--
+                        `value` seeds the lookup with the product this row
+                        already has. Without it the lookup mounts empty on an
+                        edit, and its hidden input — which posts
+                        `products[<id>][name]` — goes up blank while
+                        `product_id` still holds a value, so
+                        `required_with:products.*.product_id` rejects the save.
+                        The effect was that no lead with products could be
+                        edited at all unless every product was picked again.
+                    --}}
                     <x-admin::lookup
                         ::src="src"
                         ::name="`${inputName}[name]`"
+                        ::value="product.product_id ? { id: product.product_id, name: product.name } : {}"
                         :preload="true"
                         :placeholder="trans('admin::app.leads.common.products.product-name')"
                         @on-selected="(product) => addProduct(product)"

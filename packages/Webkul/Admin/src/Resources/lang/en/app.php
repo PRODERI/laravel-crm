@@ -1829,6 +1829,14 @@ return [
         ],
     ],
     'leads' => [
+        /**
+         * Referenced by LeadForm::messages() but never defined upstream, so
+         * the form showed the raw key instead of a message.
+         */
+        'selected-product-not-exist' => 'The selected product no longer exists.',
+        'product-name-required' => 'Pick a product from the list.',
+        'product-price-required' => 'Enter the product price.',
+        'product-quantity-required' => 'Enter the product quantity.',
         'create-success' => 'Lead created successfully.',
         'update-success' => 'Leads updated successfully.',
         'update-failed' => 'Leads can not be deleted.',
