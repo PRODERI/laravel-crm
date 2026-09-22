@@ -61,6 +61,20 @@ return [
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
+
+            /*
+             * Opciones de volcado usadas por spatie/laravel-backup (spatie/db-dumper).
+             *
+             * DB_DUMP_BINARY_PATH es el DIRECTORIO que contiene mysqldump, no el
+             * ejecutable. Hace falta en Windows/Herd, donde mysqldump no esta en el
+             * PATH; en un servidor Linux con mysql-client instalado se deja vacio.
+             */
+            'dump' => array_filter([
+                'dump_binary_path' => env('DB_DUMP_BINARY_PATH'),
+                'timeout' => (int) env('DB_DUMP_TIMEOUT', 300),
+                'useSingleTransaction',
+                'useQuick',
+            ]),
         ],
 
         'mariadb' => [
