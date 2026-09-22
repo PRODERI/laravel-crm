@@ -24,6 +24,7 @@ class WhatsAppConversation extends Model implements WhatsAppConversationContract
     protected $fillable = [
         'remote_jid',
         'phone_number',
+        'contact_name',
         'person_id',
         'lead_id',
         'last_message_at',
@@ -47,6 +48,36 @@ class WhatsAppConversation extends Model implements WhatsAppConversationContract
         'first_response_seconds' => 'integer',
         'closed_at' => 'datetime',
     ];
+
+    /**
+     * Whether WhatsApp is keeping this contact's number to itself.
+     *
+     * A `@lid` JID alone does not mean the number is unknown: the microservice
+     * reports `senderPn` when WhatsApp discloses it, and then `phone_number`
+     * holds a real, dialable number even though the JID is a LID. Treating
+     * every LID as hidden labelled those conversations "number hidden" while
+     * the number sat in plain sight one line above.
+     */
+    public function hasHiddenNumber(): bool
+    {
+        if (! str_ends_with((string) $this->remote_jid, '@lid')) {
+            return false;
+        }
+
+        return $this->phone_number === explode('@', (string) $this->remote_jid)[0];
+    }
+
+    /**
+     * What to call this contact. The Person's name wins once the CRM has one
+     * (an agent may have corrected it); `contact_name` is WhatsApp's own
+     * `pushName`, and the identifier is the last resort.
+     */
+    public function displayName(): string
+    {
+        return $this->person?->name
+            ?: $this->contact_name
+            ?: $this->phone_number;
+    }
 
     /**
      * The customer wrote last and nobody has answered. This is what the

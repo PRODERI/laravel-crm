@@ -160,7 +160,16 @@ class WebhookController extends Controller
             ? $this->whatsAppSettingRepository->getSettings()->default_owner_id
             : null;
 
-        $conversation = $this->whatsAppLeadCreator->resolveConversation($remoteJid, $number, $forcedOwnerId);
+        /**
+         * Only from inbound messages: on `echo` and `sent_api` frames the
+         * `pushName` belongs to this account, so trusting it there would
+         * relabel every conversation with our own name.
+         */
+        $contactName = $type === 'received'
+            ? $this->cleanPushName($payload['pushName'] ?? null)
+            : null;
+
+        $conversation = $this->whatsAppLeadCreator->resolveConversation($remoteJid, $number, $forcedOwnerId, $contactName);
 
         /**
          * The app timezone has to be explicit: `createFromTimestamp()` alone
@@ -186,15 +195,33 @@ class WebhookController extends Controller
 
         $this->whatsAppConversationRepository->touchLastMessageAt($conversation->id, $sentAt);
 
-        $this->whatsAppConversationRepository->recordMessage(
-            $conversation->id,
-            $payload['messageType'] ?? 'received',
-            $sentAt
-        );
+        $this->whatsAppConversationRepository->recordMessage($conversation->id, $type, $sentAt);
 
         if ($conversation->lead_id) {
             $this->broadcastSafely($message, $conversation->lead_id);
         }
+    }
+
+    /**
+     * `pushName` is whatever the contact typed into their own WhatsApp
+     * profile, so it arrives as free text from outside and ends up in Lead
+     * titles and Person names across the CRM. Blade and Vue escape it on the
+     * way out; this only keeps it sane — one line, no control characters, and
+     * short enough to sit in a list without pushing the layout around.
+     */
+    protected function cleanPushName(?string $pushName): ?string
+    {
+        if ($pushName === null) {
+            return null;
+        }
+
+        $clean = preg_replace('/\s+/u', ' ', trim(preg_replace('/\p{C}+/u', '', $pushName)));
+
+        if ($clean === '') {
+            return null;
+        }
+
+        return mb_substr($clean, 0, 100);
     }
 
     /**

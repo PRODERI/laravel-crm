@@ -93,9 +93,9 @@ class InboxController extends Controller
             'conversations' => $sorted->map(fn ($conversation) => [
                 'id' => $conversation->id,
                 'lead_id' => $conversation->lead_id,
-                'name' => $conversation->person?->name ?: $conversation->phone_number,
+                'name' => $conversation->displayName(),
                 'phone' => $conversation->phone_number,
-                'is_hidden_number' => str_ends_with((string) $conversation->remote_jid, '@lid'),
+                'is_hidden_number' => $conversation->hasHiddenNumber(),
                 'owner' => $conversation->lead?->user?->name,
                 'is_waiting' => $conversation->isWaiting(),
                 'is_unread' => $conversation->isUnread(),

@@ -35,9 +35,20 @@ class WhatsAppLeadCreator
      * linked to a Lead yet — match it to an existing Person/Lead by phone
      * or create a new one.
      */
-    public function resolveConversation(string $remoteJid, string $phoneNumber, ?int $forcedOwnerId = null)
+    public function resolveConversation(string $remoteJid, string $phoneNumber, ?int $forcedOwnerId = null, ?string $contactName = null)
     {
         $conversation = $this->conversationRepository->findOrCreateByRemoteJid($remoteJid, $phoneNumber);
+
+        /**
+         * Refreshed on every inbound message, not just the first: people
+         * rename themselves, and the newest name is the one the agent will
+         * recognise. Kept even once the conversation has a Lead, so a
+         * `@lid` thread that was captured as digits gains a name as soon as
+         * the contact writes again.
+         */
+        if ($contactName && $conversation->contact_name !== $contactName) {
+            $conversation->update(['contact_name' => $contactName]);
+        }
 
         if ($conversation->lead_id) {
             return $conversation;
@@ -51,7 +62,7 @@ class WhatsAppLeadCreator
          * so invisible in the inbox. Locking the row makes the check and the
          * write a single step.
          */
-        return DB::transaction(function () use ($conversation, $phoneNumber, $forcedOwnerId) {
+        return DB::transaction(function () use ($conversation, $phoneNumber, $forcedOwnerId, $contactName) {
             $locked = $conversation->newQuery()->lockForUpdate()->find($conversation->id);
 
             if ($locked->lead_id) {
@@ -65,7 +76,7 @@ class WhatsAppLeadCreator
                 : null;
 
             if (! $lead) {
-                $lead = $this->createLead($phoneNumber, $person, $forcedOwnerId);
+                $lead = $this->createLead($phoneNumber, $person, $forcedOwnerId, $contactName);
             }
 
             if ($lead) {
@@ -174,7 +185,7 @@ class WhatsAppLeadCreator
      * messages are still recorded; the Lead link is backfilled once an
      * admin configures assignment.
      */
-    protected function createLead(string $phoneNumber, $person = null, ?int $forcedOwnerId = null)
+    protected function createLead(string $phoneNumber, $person = null, ?int $forcedOwnerId = null, ?string $contactName = null)
     {
         $ownerId = $forcedOwnerId ?: app(AgentAssigner::class)->nextOwnerId();
 
@@ -199,9 +210,17 @@ class WhatsAppLeadCreator
         $source = $this->sourceRepository->findOneByField('name', 'WhatsApp')
             ?: $this->sourceRepository->create(['name' => 'WhatsApp']);
 
+        /**
+         * WhatsApp's own name for the contact when there is one. Meta
+         * addresses most contacts by LID now, so `$phoneNumber` is often an
+         * opaque 15-digit id — a pipeline of "WhatsApp 237142424973350" rows
+         * is unreadable, and the name is the only thing distinguishing them.
+         */
+        $label = $contactName ?: $phoneNumber;
+
         $data = [
             'entity_type' => 'leads',
-            'title' => "WhatsApp {$phoneNumber}",
+            'title' => "WhatsApp {$label}",
             'lead_value' => 0,
             'status' => 1,
             'user_id' => $ownerId,
@@ -215,7 +234,7 @@ class WhatsAppLeadCreator
             ? ['id' => $person->id]
             : [
                 'entity_type' => 'persons',
-                'name' => "WhatsApp {$phoneNumber}",
+                'name' => $contactName ?: "WhatsApp {$phoneNumber}",
                 'emails' => [],
                 'contact_numbers' => [['label' => 'work', 'value' => $phoneNumber]],
                 'user_id' => $ownerId,

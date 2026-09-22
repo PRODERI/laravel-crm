@@ -98,11 +98,11 @@ class ChatController extends Controller
         $person = $lead?->person;
 
         return [
-            'name'  => $person?->name ?: $conversation->phone_number,
+            'name'  => $person?->name ?: $conversation->contact_name ?: $conversation->phone_number,
             'phone' => $conversation->phone_number,
             // A LID is an internal id, not a number anyone can dial — saying
             // so beats showing 18 digits that look like a broken phone.
-            'is_hidden_number' => str_ends_with((string) $conversation->remote_jid, '@lid'),
+            'is_hidden_number' => $conversation->hasHiddenNumber(),
             'owner' => $lead?->user?->name,
         ];
     }

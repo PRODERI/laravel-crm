@@ -275,6 +275,109 @@ it('stores an echo message without treating it as a new inbound conversation tri
 });
 
 /**
+ * Meta addresses most contacts by LID now, so `number` is often an opaque id
+ * and `pushName` is the only readable label a conversation has.
+ */
+it('names a conversation and its lead after the pushName of a LID contact', function () {
+    $waMessageId = 'test-msg-'.uniqid();
+    $lid = '2371424249'.rand(10000, 99999);
+
+    signedWhatsAppWebhookPost([
+        'type' => 'message',
+        'session' => 'test',
+        'messageType' => 'received',
+        'waMessageId' => $waMessageId,
+        'remoteJid' => $lid.'@lid',
+        'number' => $lid,
+        'pushName' => '  Daniela   Restrepo '."\n",
+        'text' => 'Buenas, quiero informacion',
+        'timestamp' => now()->timestamp,
+    ])->assertNoContent();
+
+    $message = WhatsAppMessage::where('wa_message_id', $waMessageId)->first();
+    $conversation = WhatsAppConversation::find($message->conversation_id);
+
+    // Trimmed and collapsed to one line on the way in.
+    expect($conversation->contact_name)->toBe('Daniela Restrepo');
+
+    $lead = $conversation->lead_id ? Lead::find($conversation->lead_id) : null;
+
+    expect($lead->title)->toBe('WhatsApp Daniela Restrepo');
+    expect($lead->person->name)->toBe('Daniela Restrepo');
+
+    // The number really is hidden here: the JID is a LID and no `senderPn`
+    // resolved anything, so `phone_number` is just the LID's own digits.
+    expect($conversation->hasHiddenNumber())->toBeTrue();
+
+    $lead?->delete();
+    $conversation->delete();
+    $message->delete();
+});
+
+/**
+ * A `@lid` JID whose number WhatsApp *did* disclose via `senderPn`: the
+ * inbox used to label these "number hidden" while showing the number.
+ */
+it('does not call a number hidden when senderPn resolved a real one', function () {
+    $waMessageId = 'test-msg-'.uniqid();
+    $lid = '6081249230'.rand(10000, 99999);
+    $phone = '5731132'.rand(10000, 99999);
+
+    signedWhatsAppWebhookPost([
+        'type' => 'message',
+        'session' => 'test',
+        'messageType' => 'received',
+        'waMessageId' => $waMessageId,
+        'remoteJid' => $lid.'@lid',
+        'number' => $phone,
+        'pushName' => 'Contacto Con Numero',
+        'text' => 'Hola',
+        'timestamp' => now()->timestamp,
+    ])->assertNoContent();
+
+    $message = WhatsAppMessage::where('wa_message_id', $waMessageId)->first();
+    $conversation = WhatsAppConversation::find($message->conversation_id);
+
+    expect($conversation->hasHiddenNumber())->toBeFalse();
+
+    $lead = $conversation->lead_id ? Lead::find($conversation->lead_id) : null;
+    $lead?->delete();
+    $conversation->delete();
+    $message->delete();
+});
+
+/**
+ * On a `fromMe` frame the `pushName` is this account's own name, so trusting
+ * it there would relabel the customer's conversation with ours.
+ */
+it('ignores the pushName on an echo message', function () {
+    $waMessageId = 'test-msg-'.uniqid();
+    $phone = '549888'.rand(1000, 9999);
+
+    signedWhatsAppWebhookPost([
+        'type' => 'message',
+        'session' => 'test',
+        'messageType' => 'echo',
+        'waMessageId' => $waMessageId,
+        'remoteJid' => $phone.'@s.whatsapp.net',
+        'number' => $phone,
+        'pushName' => 'ACOFICUM Ventas',
+        'text' => 'Mensaje mandado desde el celular',
+        'timestamp' => now()->timestamp,
+    ])->assertNoContent();
+
+    $message = WhatsAppMessage::where('wa_message_id', $waMessageId)->first();
+    $conversation = WhatsAppConversation::find($message->conversation_id);
+
+    expect($conversation->contact_name)->toBeNull();
+
+    $lead = $conversation->lead_id ? Lead::find($conversation->lead_id) : null;
+    $lead?->delete();
+    $conversation->delete();
+    $message->delete();
+});
+
+/**
  * `type` is a three-value enum, so a `messageType` Baileys adds later used to
  * throw — and the microservice only retries on 5xx, so it burned its four
  * attempts and dropped the customer's message with no alert.
