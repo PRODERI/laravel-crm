@@ -13,8 +13,8 @@ return [
     'generate-btn' => 'Generate token',
     'name' => 'Name',
     'name-placeholder' => 'reports',
-    'days' => 'Days until expiry',
-    'days-hint' => '0 issues a token that never expires.',
+    'days' => 'Expires in',
+    'days-hint' => 'Days. Use 0 for a token that never expires.',
 
     'new-token-title' => 'New token — copy it now',
     'new-token-warning' => 'This is the only time it is shown. If you lose it, generate another.',

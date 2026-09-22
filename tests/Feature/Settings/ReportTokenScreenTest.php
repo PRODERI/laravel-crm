@@ -20,9 +20,14 @@ it('shows the reporting token screen', function () {
 
 it('generates a token and shows the plain text exactly once', function () {
     $response = test()->actingAs(getDefaultAdmin())
+        /**
+         * Strings, because that is what a browser posts. An int here passed
+         * while production threw: `integer` validates the value, it does not
+         * cast it, so the controller received "90" and Carbon refused it.
+         */
         ->post(route('admin.settings.report_tokens.store'), [
             'name' => 'screen-test-generate',
-            'days' => 90,
+            'days' => '90',
         ])
         ->assertRedirect();
 
@@ -62,7 +67,7 @@ it('issues a token that never expires when days is zero', function () {
     test()->actingAs(getDefaultAdmin())
         ->post(route('admin.settings.report_tokens.store'), [
             'name' => 'screen-test-forever',
-            'days' => 0,
+            'days' => '0',
         ])
         ->assertRedirect();
 

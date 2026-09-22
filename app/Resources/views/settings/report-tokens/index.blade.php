@@ -96,7 +96,14 @@
                     @lang('report_tokens.intro', ['endpoint' => url('/api/reports/leads')])
                 </p>
 
-                <div class="flex flex-wrap items-start gap-4">
+                {{--
+                    Aligned on the baseline of the inputs, not the top of the
+                    group: the labels are single-line by design (a wrapping
+                    one pushed its own field down and left the button
+                    floating) and `items-end` keeps the button on the same
+                    line as the boxes whatever the label does.
+                --}}
+                <div class="flex flex-wrap items-end gap-4">
                     <x-admin::form.control-group class="!mb-0 w-full max-w-xs">
                         <x-admin::form.control-group.label class="required">
                             @lang('report_tokens.name')
@@ -114,7 +121,7 @@
                         <x-admin::form.control-group.error control-name="name" />
                     </x-admin::form.control-group>
 
-                    <x-admin::form.control-group class="!mb-0 w-32">
+                    <x-admin::form.control-group class="!mb-0 w-40">
                         <x-admin::form.control-group.label class="required">
                             @lang('report_tokens.days')
                         </x-admin::form.control-group.label>
@@ -132,11 +139,14 @@
 
                     <x-admin::button
                         button-type="submit"
-                        class="primary-button mt-6"
+                        class="primary-button"
                         :title="trans('report_tokens.generate-btn')"
                     />
                 </div>
 
+                {{-- Its own line: inside the days group it would have become
+                     that column's bottom edge, lifting the input above the
+                     other one. --}}
                 <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
                     @lang('report_tokens.days-hint')
                 </p>

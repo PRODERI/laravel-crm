@@ -13,8 +13,8 @@ return [
     'generate-btn' => 'Generar token',
     'name' => 'Nombre',
     'name-placeholder' => 'reportes',
-    'days' => 'Días hasta vencer',
-    'days-hint' => '0 emite un token que no vence.',
+    'days' => 'Vence en',
+    'days-hint' => 'Días. Usá 0 para un token que no vence.',
 
     'new-token-title' => 'Token nuevo — copialo ahora',
     'new-token-warning' => 'Esta es la única vez que se muestra. Si lo perdés, generá otro.',

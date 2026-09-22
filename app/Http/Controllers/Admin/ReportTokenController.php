@@ -42,7 +42,14 @@ class ReportTokenController extends Controller
             return back()->with('error', trans('report_tokens.not-allowed'));
         }
 
-        $expiresAt = $data['days'] > 0 ? now()->addDays($data['days']) : null;
+        /**
+         * Cast, not just validated: `integer` checks the value looks like one
+         * but leaves it a string, and a form posts "90". Carbon rejects a
+         * string outright, so this threw only for real requests.
+         */
+        $days = (int) $data['days'];
+
+        $expiresAt = $days > 0 ? now()->addDays($days) : null;
 
         $token = $request->user()->createToken(
             $data['name'],
