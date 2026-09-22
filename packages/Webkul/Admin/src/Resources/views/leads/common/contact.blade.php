@@ -70,7 +70,7 @@
         </x-admin::form.control-group>
 
         {{--
-            Cédula (persons.cedula custom field — see
+            Número de documento (persons.numero_documento custom field — see
             App\Console\Commands\InstallContactAttributes). Editable only
             while creating a brand new contact, same as email/phone/
             organization above: the Lead form never updates an existing
@@ -80,26 +80,26 @@
             of silently doing nothing on save.
         --}}
         @php
-            $cedulaAttribute = app('Webkul\Attribute\Repositories\AttributeRepository')->findOneWhere([
+            $documentAttribute = app('Webkul\Attribute\Repositories\AttributeRepository')->findOneWhere([
                 'entity_type' => 'persons',
-                'code' => 'cedula',
+                'code' => 'numero_documento',
             ]);
         @endphp
 
-        @if ($cedulaAttribute)
+        @if ($documentAttribute)
             <x-admin::form.control-group>
                 <x-admin::form.control-group.label>
-                    {{ $cedulaAttribute->name }}
+                    {{ $documentAttribute->name }}
                 </x-admin::form.control-group.label>
 
                 <x-admin::form.control-group.control
                     type="text"
-                    name="person[cedula]"
-                    v-model="person.cedula"
+                    name="person[numero_documento]"
+                    v-model="person.numero_documento"
                     ::disabled="person?.id ? true : false"
                 />
 
-                <x-admin::form.control-group.error control-name="person[cedula]" />
+                <x-admin::form.control-group.error control-name="person[numero_documento]" />
             </x-admin::form.control-group>
         @endif
 

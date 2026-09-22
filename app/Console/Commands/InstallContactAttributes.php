@@ -24,8 +24,8 @@ class InstallContactAttributes extends Command
     {
         return [
             [
-                'code' => 'cedula',
-                'name' => 'Cédula',
+                'code' => 'numero_documento',
+                'name' => 'Numero de Documento',
                 'type' => 'text',
             ],
         ];
