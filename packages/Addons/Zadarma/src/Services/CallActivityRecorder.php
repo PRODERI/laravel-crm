@@ -27,7 +27,26 @@ class CallActivityRecorder
      */
     public function record(array $call): void
     {
-        if ($this->zadarmaCallLogRepository->alreadyProcessed($call['pbx_call_id'])) {
+        /**
+         * The log row is written first and doubles as the lock: whichever
+         * delivery of this call wins the unique `pbx_call_id` owns it, and
+         * any overlapping retry stops here instead of building a second Lead
+         * and a second activity for the same conversation. The Lead and
+         * activity ids are filled in below, once there are any.
+         */
+        $log = $this->zadarmaCallLogRepository->claim([
+            'pbx_call_id'         => $call['pbx_call_id'],
+            'direction'           => $call['direction'],
+            'caller_id'           => $call['caller_id'],
+            'called_number'       => $call['called_number'],
+            'internal_extension'  => $call['internal_extension'],
+            'duration'            => $call['duration'],
+            'disposition'         => $call['disposition'],
+            'is_recorded'         => $call['is_recorded'],
+            'call_id_with_rec'    => $call['call_id_with_rec'],
+        ]);
+
+        if (! $log) {
             return;
         }
 
@@ -60,18 +79,9 @@ class CallActivityRecorder
 
         $activity = $lead ? $this->createActivity($call, $lead) : null;
 
-        $this->zadarmaCallLogRepository->create([
-            'pbx_call_id'         => $call['pbx_call_id'],
-            'direction'           => $call['direction'],
-            'caller_id'           => $call['caller_id'],
-            'called_number'       => $call['called_number'],
-            'internal_extension'  => $call['internal_extension'],
-            'duration'            => $call['duration'],
-            'disposition'         => $call['disposition'],
-            'is_recorded'         => $call['is_recorded'],
-            'call_id_with_rec'    => $call['call_id_with_rec'],
-            'lead_id'             => $lead?->id,
-            'activity_id'         => $activity?->id,
+        $log->update([
+            'lead_id'     => $lead?->id,
+            'activity_id' => $activity?->id,
         ]);
     }
 

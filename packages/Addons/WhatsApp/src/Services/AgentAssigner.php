@@ -57,13 +57,28 @@ class AgentAssigner
             ->all();
     }
 
+    /**
+     * The cursor is read under a row lock rather than read-then-written: two
+     * captures landing together would otherwise both see the same value and
+     * hand the lead to the same agent — precisely when there is enough
+     * traffic for the rotation to matter.
+     */
     protected function roundRobin($settings, array $pool): int
     {
-        $cursor = $settings->assignment_cursor % count($pool);
+        return DB::transaction(function () use ($settings, $pool) {
+            $cursor = (int) DB::table($settings->getTable())
+                ->where('id', $settings->id)
+                ->lockForUpdate()
+                ->value('assignment_cursor');
 
-        $settings->update(['assignment_cursor' => $cursor + 1]);
+            $index = $cursor % count($pool);
 
-        return $pool[$cursor];
+            DB::table($settings->getTable())
+                ->where('id', $settings->id)
+                ->update(['assignment_cursor' => $index + 1]);
+
+            return $pool[$index];
+        });
     }
 
     /**

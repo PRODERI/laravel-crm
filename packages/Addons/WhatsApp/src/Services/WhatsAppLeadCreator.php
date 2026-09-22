@@ -4,6 +4,7 @@ namespace Addons\WhatsApp\Services;
 
 use Addons\WhatsApp\Repositories\WhatsAppConversationRepository;
 use Addons\WhatsApp\Repositories\WhatsAppSettingRepository;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Webkul\Contact\Repositories\PersonRepository;
 use Webkul\Lead\Repositories\LeadRepository;
@@ -34,7 +35,7 @@ class WhatsAppLeadCreator
      * linked to a Lead yet — match it to an existing Person/Lead by phone
      * or create a new one.
      */
-    public function resolveConversation(string $remoteJid, string $phoneNumber)
+    public function resolveConversation(string $remoteJid, string $phoneNumber, ?int $forcedOwnerId = null)
     {
         $conversation = $this->conversationRepository->findOrCreateByRemoteJid($remoteJid, $phoneNumber);
 
@@ -42,26 +43,42 @@ class WhatsAppLeadCreator
             return $conversation;
         }
 
-        $person = $this->findPersonByPhone($phoneNumber);
+        /**
+         * The webhook runs synchronously, so two messages from the same
+         * customer in the same second both used to read a null `lead_id` and
+         * both built a Lead — the second write won and the first Lead was
+         * left orphaned: listed under Leads, attached to no conversation, and
+         * so invisible in the inbox. Locking the row makes the check and the
+         * write a single step.
+         */
+        return DB::transaction(function () use ($conversation, $phoneNumber, $forcedOwnerId) {
+            $locked = $conversation->newQuery()->lockForUpdate()->find($conversation->id);
 
-        $lead = $person
-            ? $person->leads()->orderByDesc('updated_at')->first()
-            : null;
+            if ($locked->lead_id) {
+                return $locked;
+            }
 
-        if (! $lead) {
-            $lead = $this->createLead($phoneNumber, $person);
-        }
+            $person = $this->findPersonByPhone($phoneNumber);
 
-        if ($lead) {
-            $conversation->update([
-                'person_id' => $lead->person_id,
-                'lead_id' => $lead->id,
-            ]);
+            $lead = $person
+                ? $person->leads()->orderByDesc('updated_at')->first()
+                : null;
 
-            $conversation->refresh();
-        }
+            if (! $lead) {
+                $lead = $this->createLead($phoneNumber, $person, $forcedOwnerId);
+            }
 
-        return $conversation;
+            if ($lead) {
+                $locked->update([
+                    'person_id' => $lead->person_id,
+                    'lead_id' => $lead->id,
+                ]);
+
+                $locked->refresh();
+            }
+
+            return $locked;
+        });
     }
 
     /**
@@ -78,28 +95,41 @@ class WhatsAppLeadCreator
             return null;
         }
 
-        $person = $conversation->person_id
-            ? $this->personRepository->find($conversation->person_id)
-            : $this->findPersonByPhone($conversation->phone_number);
+        /**
+         * Same lock as `resolveConversation`, for the same reason: two agents
+         * hitting "take" on the same unassigned conversation would otherwise
+         * both be handed it, and only one of the two Leads stays reachable.
+         */
+        return DB::transaction(function () use ($conversation, $userId) {
+            $locked = $conversation->newQuery()->lockForUpdate()->find($conversation->id);
 
-        $lead = $person
-            ? $person->leads()->orderByDesc('updated_at')->first()
-            : null;
+            if ($locked->lead_id) {
+                return null;
+            }
 
-        if (! $lead) {
-            $lead = $this->createLead($conversation->phone_number, $person, $userId);
-        }
+            $person = $locked->person_id
+                ? $this->personRepository->find($locked->person_id)
+                : $this->findPersonByPhone($locked->phone_number);
 
-        if (! $lead) {
-            return null;
-        }
+            $lead = $person
+                ? $person->leads()->orderByDesc('updated_at')->first()
+                : null;
 
-        $conversation->update([
-            'person_id' => $lead->person_id,
-            'lead_id' => $lead->id,
-        ]);
+            if (! $lead) {
+                $lead = $this->createLead($locked->phone_number, $person, $userId);
+            }
 
-        return $lead;
+            if (! $lead) {
+                return null;
+            }
+
+            $locked->update([
+                'person_id' => $lead->person_id,
+                'lead_id' => $lead->id,
+            ]);
+
+            return $lead;
+        });
     }
 
     /**

@@ -137,7 +137,30 @@ class WebhookController extends Controller
             return;
         }
 
-        $conversation = $this->whatsAppLeadCreator->resolveConversation($remoteJid, $number);
+        $type = $payload['messageType'] ?? 'received';
+
+        if (! in_array($type, self::MESSAGE_TYPES, true)) {
+            Log::warning('WhatsApp webhook: unknown messageType, stored as received.', [
+                'wa_message_id' => $waMessageId,
+                'message_type'  => $type,
+            ]);
+
+            $type = 'received';
+        }
+
+        /**
+         * An `echo` is the agent's own message, sent from their phone instead
+         * of the CRM. When one opens a brand-new conversation, sending it
+         * through the assignment pool can put the thread on a desk that was
+         * never part of it — the agent who wrote it is the one holding the
+         * phone. The lead-capture owner is the closest stand-in the webhook
+         * has for "whoever runs this number".
+         */
+        $forcedOwnerId = $type === 'echo'
+            ? $this->whatsAppSettingRepository->getSettings()->default_owner_id
+            : null;
+
+        $conversation = $this->whatsAppLeadCreator->resolveConversation($remoteJid, $number, $forcedOwnerId);
 
         /**
          * The app timezone has to be explicit: `createFromTimestamp()` alone
@@ -151,17 +174,6 @@ class WebhookController extends Controller
         $sentAt = isset($payload['timestamp'])
             ? Carbon::createFromTimestamp($payload['timestamp'], config('app.timezone'))
             : now();
-
-        $type = $payload['messageType'] ?? 'received';
-
-        if (! in_array($type, self::MESSAGE_TYPES, true)) {
-            Log::warning('WhatsApp webhook: unknown messageType, stored as received.', [
-                'wa_message_id' => $waMessageId,
-                'message_type'  => $type,
-            ]);
-
-            $type = 'received';
-        }
 
         $message = $this->whatsAppMessageRepository->create([
             'conversation_id' => $conversation->id,

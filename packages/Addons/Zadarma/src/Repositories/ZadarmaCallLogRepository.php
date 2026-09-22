@@ -2,6 +2,7 @@
 
 namespace Addons\Zadarma\Repositories;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Webkul\Core\Eloquent\Repository;
 
 class ZadarmaCallLogRepository extends Repository
@@ -17,13 +18,23 @@ class ZadarmaCallLogRepository extends Repository
     }
 
     /**
-     * Whether this Zadarma call has already been processed. Webhook
-     * deliveries can be retried by Zadarma, so this is checked before
-     * creating an activity for a call.
+     * Take ownership of a Zadarma call, or return null if another delivery
+     * already has it.
+     *
+     * Zadarma retries webhooks, and the retries can overlap with the first
+     * delivery. Asking "was this processed?" and writing the row afterwards
+     * left a window where both deliveries saw an empty table and both went on
+     * to build a Lead and an activity. The insert is the claim instead: the
+     * unique `pbx_call_id` means the database picks exactly one winner, and
+     * the loser gets null rather than an exception.
      */
-    public function alreadyProcessed(string $pbxCallId): bool
+    public function claim(array $attributes)
     {
-        return $this->model->newQuery()->where('pbx_call_id', $pbxCallId)->exists();
+        try {
+            return $this->model->newQuery()->create($attributes);
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
     }
 
     /**

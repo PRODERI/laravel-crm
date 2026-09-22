@@ -57,19 +57,35 @@ class ZadarmaExtensionMappingRepository extends Repository
     public function saveMappings(array $extensionsByUserId): void
     {
         DB::transaction(function () use ($extensionsByUserId) {
+            $desired = [];
+
             foreach ($extensionsByUserId as $userId => $extension) {
                 $extension = trim((string) $extension);
 
-                if ($extension === '') {
-                    $this->model->newQuery()->where('user_id', $userId)->delete();
-
-                    continue;
+                if ($extension !== '') {
+                    $desired[$userId] = $extension;
                 }
+            }
 
-                $this->model->newQuery()->updateOrCreate(
-                    ['user_id' => $userId],
-                    ['extension' => $extension]
-                );
+            /**
+             * Cleared in full before anything is written. `extension` is
+             * unique, so moving one agent's number to another in the same
+             * save collided as soon as the new owner was written before the
+             * old one was released — and which came first was decided by
+             * nothing more than the order of the form's array keys. Handing
+             * over an extension when somebody leaves is routine, and it used
+             * to surface as a 500.
+             */
+            $this->model->newQuery()
+                ->whereIn('user_id', array_keys($extensionsByUserId))
+                ->orWhereIn('extension', array_values($desired))
+                ->delete();
+
+            foreach ($desired as $userId => $extension) {
+                $this->model->newQuery()->create([
+                    'user_id'   => $userId,
+                    'extension' => $extension,
+                ]);
             }
         });
     }

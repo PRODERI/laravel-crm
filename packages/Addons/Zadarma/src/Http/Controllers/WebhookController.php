@@ -41,7 +41,20 @@ class WebhookController extends Controller
         }
 
         if ($request->filled('zd_echo')) {
-            return response((string) $request->query('zd_echo'));
+            $echo = (string) $request->query('zd_echo');
+
+            /**
+             * The challenge is echoed back verbatim, so serving it as HTML
+             * would run whatever markup the caller put in the query string —
+             * in the CRM's own origin, on a route that takes GET without a
+             * session. Zadarma only ever sends alphanumerics here; anything
+             * else is not a verification attempt.
+             */
+            if (! preg_match('/^[A-Za-z0-9]+$/', $echo)) {
+                abort(400);
+            }
+
+            return response($echo)->header('Content-Type', 'text/plain');
         }
 
         $event = $request->input('event');
