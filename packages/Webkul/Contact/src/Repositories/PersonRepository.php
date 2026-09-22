@@ -174,9 +174,19 @@ class PersonRepository extends Repository
         $data['unique_id'] = implode('|', $uniqueIdParts);
 
         if (isset($data['contact_numbers'])) {
-            $data['contact_numbers'] = collect($data['contact_numbers'])->filter(fn ($number) => ! is_null($number['value']))->toArray();
+            /**
+             * `values()` re-indexes from 0 after the filter — without it, a contact whose first
+             * phone row is empty (a real case: the phone widget always submits at least one row,
+             * even blank) keeps that row's original key, and `[0]` below doesn't exist. A contact
+             * left with no phone number at all (also real, e.g. one created manually with only an
+             * email) leaves `contact_numbers` empty, so the unique_id part is just omitted rather
+             * than read off a missing index.
+             */
+            $data['contact_numbers'] = collect($data['contact_numbers'])->filter(fn ($number) => ! is_null($number['value']))->values()->toArray();
 
-            $data['unique_id'] .= '|'.$data['contact_numbers'][0]['value'];
+            if (! empty($data['contact_numbers'])) {
+                $data['unique_id'] .= '|'.$data['contact_numbers'][0]['value'];
+            }
         }
 
         return $data;

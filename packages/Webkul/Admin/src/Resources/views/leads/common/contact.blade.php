@@ -71,13 +71,14 @@
 
         {{--
             Número de documento (persons.numero_documento custom field — see
-            App\Console\Commands\InstallContactAttributes). Editable only
-            while creating a brand new contact, same as email/phone/
-            organization above: the Lead form never updates an existing
-            Person (LeadRepository::create()/update() only look one up by id
-            here), so for a contact that already exists this field has to
-            stay read-only and point to Contacts > Personas > Editar instead
-            of silently doing nothing on save.
+            App\Console\Commands\InstallContactAttributes). Editable even for
+            an existing contact — e.g. one auto-created from an inbound
+            WhatsApp message with no ID number on file yet — because
+            LeadRepository::create()/update() now sync this field onto the
+            linked Person instead of just looking it up by id. Email, phone
+            and name stay read-only here and point to Contacts > Personas >
+            Editar instead: they double as the WhatsApp routing identity for
+            every lead/conversation this Person has, not just this one.
         --}}
         @php
             $documentAttribute = app('Webkul\Attribute\Repositories\AttributeRepository')->findOneWhere([
@@ -96,14 +97,13 @@
                     type="text"
                     name="person[numero_documento]"
                     v-model="person.numero_documento"
-                    ::disabled="person?.id ? true : false"
                 />
 
                 <x-admin::form.control-group.error control-name="person[numero_documento]" />
             </x-admin::form.control-group>
         @endif
 
-        <!-- Person Organization -->
+        <!-- Person Organization: editable for an existing contact too, same reasoning as numero_documento above -->
         <x-admin::form.control-group>
             <x-admin::form.control-group.label>
                 @lang('admin::app.leads.common.contact.organization')
@@ -124,9 +124,26 @@
                 :key="person.organization?.id"
                 :attribute='@json($organizationAttribute)'
                 :value="person.organization"
-                :is-disabled="person?.id ? true : false"
                 can-add-new="true"
+                @lookup-added="handleOrganizationLookupAdded"
+                @lookup-removed="handleOrganizationLookupRemoved"
             ></v-lookup-component>
+
+            {{--
+                "Agregar como nuevo" in the lookup yields an item with an empty
+                id, so `person[organization_id]` alone posts nothing and the
+                company silently never existed — the bug a salesperson hit
+                first. The Persons form solves it by also posting the typed
+                name (PersonRepository::fetchOrCreateOrganizationByName), so
+                mirror that here. Only sent when no existing organization was
+                picked, otherwise the id is what identifies it.
+            --}}
+            <x-admin::form.control-group.control
+                type="hidden"
+                name="person[organization_name]"
+                v-model="organizationName"
+                v-if="organizationName"
+            />
         </x-admin::form.control-group>
     </script>
 
@@ -145,6 +162,8 @@
                     },
 
                     persons: [],
+
+                    organizationName: null,
                 }
             },
 
@@ -169,6 +188,16 @@
             methods: {
                 addPerson (person) {
                     this.person = person;
+
+                    this.organizationName = null;
+                },
+
+                handleOrganizationLookupAdded (organization) {
+                    this.organizationName = organization?.id ? null : (organization?.name || null);
+                },
+
+                handleOrganizationLookupRemoved () {
+                    this.organizationName = null;
                 },
             }
         });

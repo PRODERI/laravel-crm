@@ -2,6 +2,16 @@
 
 This changelog consists of the bug & security fixes and new features being included in the releases listed below.
 
+## **v2.2.7 (Upcoming)**
+
+* [feature] The organization and document number (`numero_documento`) of a lead's contact can now be edited directly from the lead form, even when the contact already exists (for example one created automatically from an inbound WhatsApp message). Email, phone and name still have to be changed from Contacts > Persons, as they identify the contact across every lead and WhatsApp conversation.
+
+* [fixed] Fixed a company typed as "Add as new" in the lead form's organization lookup being silently discarded on save; it is now created and linked to the contact.
+
+* [fixed] Fixed saving a person with no phone number, or whose first phone row was left blank, failing with an "Undefined array key 0" error.
+
+* [feature] The reporting feed (`GET /api/reports/leads`) now includes the contact's `document_number` and `organization`, which external sales reports previously had no way to read.
+
 ## **v2.2.6 (10th of Sept 2026)**
 
 * [feature] Added MariaDB support.

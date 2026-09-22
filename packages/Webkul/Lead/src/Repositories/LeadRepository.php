@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Webkul\Attribute\Repositories\AttributeRepository;
 use Webkul\Attribute\Repositories\AttributeValueRepository;
+use Webkul\Contact\Contracts\Person;
 use Webkul\Contact\Repositories\PersonRepository;
 use Webkul\Core\Eloquent\Repository;
 use Webkul\Lead\Contracts\Lead;
@@ -107,6 +108,72 @@ class LeadRepository extends Repository
     }
 
     /**
+     * Fields on the linked Person that the Lead form lets you edit even when the Person
+     * already exists — e.g. a contact auto-created from an inbound WhatsApp message with no
+     * company or ID number on file yet (see docs/whatsapp-addon.md, lead capture). Email,
+     * phone and name are deliberately excluded: they double as the WhatsApp routing identity
+     * for every lead/conversation that Person has, not just the one being edited here, so
+     * changing them stays a deliberate action in Contacts > Personas.
+     *
+     * `organization_name` is how the form hands over a company typed as
+     * "Agregar como nuevo" (the lookup has no id for it yet);
+     * PersonRepository::update() turns it into an `organization_id`.
+     */
+    private const PERSON_FIELDS_EDITABLE_FROM_LEAD = ['organization_id', 'organization_name', 'numero_documento'];
+
+    /**
+     * Persist changes to the small subset of an existing Person's fields the Lead form allows
+     * editing directly (see PERSON_FIELDS_EDITABLE_FROM_LEAD).
+     *
+     * PersonRepository::update() recomputes `user_id`/`unique_id` from whatever keys are
+     * present in the payload, so handing it just these fields would null out the person's
+     * owner and corrupt the dedupe key. Merging them onto the person's current full
+     * representation first keeps this equivalent to a normal full-form save from
+     * Contacts > Personas, which already submits every field.
+     *
+     * @return Person
+     */
+    private function syncPersonFieldsEditableFromLead(Person $person, array $personData)
+    {
+        $editableFields = array_intersect_key($personData, array_flip(self::PERSON_FIELDS_EDITABLE_FROM_LEAD));
+
+        /**
+         * The form always posts these fields, so drop the ones that carry the
+         * value the Person already has: a Lead saved without touching the
+         * contact should not rewrite (nor activity-log) the Person. A typed
+         * organization name is always a change — it has no id to compare yet.
+         */
+        $editableFields = array_filter($editableFields, function ($value, $code) use ($person) {
+            if ($code === 'organization_name') {
+                return filled($value);
+            }
+
+            return (string) ($value ?? '') !== (string) ($person->{$code} ?? '');
+        }, ARRAY_FILTER_USE_BOTH);
+
+        if (empty($editableFields)) {
+            return $person;
+        }
+
+        /**
+         * A Person with no emails/contact_numbers on file casts those columns to `null`
+         * (Eloquent's array cast doesn't coerce null to `[]`), and the phone/email attribute
+         * savers below iterate that value directly — pass `[]` instead of letting a genuinely
+         * empty contact drop into a "foreach on null" error.
+         */
+        $currentPersonData = array_merge($person->toArray(), [
+            'entity_type' => 'persons',
+            'emails' => $person->emails ?? [],
+            'contact_numbers' => $person->contact_numbers ?? [],
+        ]);
+
+        return $this->personRepository->update(
+            array_merge($currentPersonData, $editableFields),
+            $person->id
+        );
+    }
+
+    /**
      * Create.
      *
      * @return Lead
@@ -119,6 +186,8 @@ class LeadRepository extends Repository
         if (isset($data['person'])) {
             if (! empty($data['person']['id'])) {
                 $person = $this->personRepository->findOrFail($data['person']['id']);
+
+                $person = $this->syncPersonFieldsEditableFromLead($person, $data['person']);
             } else {
                 /**
                  * Assign the person to the lead owner (falling back to the current user) so that the
@@ -176,6 +245,8 @@ class LeadRepository extends Repository
         if (isset($data['person'])) {
             if (! empty($data['person']['id'])) {
                 $person = $this->personRepository->findOrFail($data['person']['id']);
+
+                $person = $this->syncPersonFieldsEditableFromLead($person, $data['person']);
             } else {
                 /**
                  * Assign the person to the lead owner (falling back to the current user) so that the

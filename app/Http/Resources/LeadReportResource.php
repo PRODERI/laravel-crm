@@ -57,6 +57,18 @@ class LeadReportResource extends JsonResource
                 'name' => $this->person->name,
                 'emails' => $this->person->emails,
                 'phones' => $this->person->contact_numbers,
+                /**
+                 * Cédula and company live on the Person, not the Lead, so they
+                 * are not in `custom_fields` below (that block is leads-only).
+                 * `numero_documento` is the custom field created by
+                 * `crm:install-contact-attributes`; on an install that has not
+                 * run it yet this simply reads as null rather than failing.
+                 */
+                'document_number' => $this->person->numero_documento ?: null,
+                'organization' => $this->person->organization ? [
+                    'id' => $this->person->organization->id,
+                    'name' => $this->person->organization->name,
+                ] : null,
             ] : null,
 
             'products' => $this->products->map(fn ($product) => [

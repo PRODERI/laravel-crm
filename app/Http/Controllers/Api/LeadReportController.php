@@ -43,7 +43,13 @@ class LeadReportController extends Controller
         $dateField = $filters['date_field'] ?? 'created_at';
 
         $query = Lead::query()
-            ->with(['user', 'person', 'source', 'type', 'pipeline', 'stage', 'products', 'attribute_values'])
+            /**
+             * `person.attribute_values` is what backs `contact.document_number`:
+             * without it every row on a page lazy-loads the person's custom
+             * values one query at a time. `person.organization` is already
+             * eager-loaded by the Person model itself.
+             */
+            ->with(['user', 'person.attribute_values', 'source', 'type', 'pipeline', 'stage', 'products', 'attribute_values'])
             ->when(isset($filters['from']), fn ($q) => $q->whereDate($dateField, '>=', $filters['from']))
             ->when(isset($filters['to']), fn ($q) => $q->whereDate($dateField, '<=', $filters['to']))
             ->when(isset($filters['pipeline_id']), fn ($q) => $q->where('lead_pipeline_id', $filters['pipeline_id']))
