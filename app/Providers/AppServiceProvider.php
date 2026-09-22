@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use Diglactic\Breadcrumbs\Breadcrumbs;
+use Diglactic\Breadcrumbs\Generator as BreadcrumbTrail;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +13,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        /**
+         * Same mechanism the addons use to appear under Settings, kept here
+         * rather than edited into `packages/Webkul` so upstream files stay
+         * untouched.
+         */
+        $this->mergeConfigFrom(base_path('app/Config/reports-menu.php'), 'menu.admin');
+
+        $this->mergeConfigFrom(base_path('app/Config/reports-acl.php'), 'acl');
     }
 
     /**
@@ -19,6 +28,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Breadcrumbs::for('settings.report_tokens', function (BreadcrumbTrail $trail) {
+            $trail->parent('settings');
+
+            $trail->push(
+                menu()->getLabel('settings.other_settings.report_tokens', 'report_tokens.title'),
+                route('admin.settings.report_tokens.index')
+            );
+        });
     }
 }
