@@ -28,6 +28,7 @@
         "phpoffice/phpspreadsheet": "^1.30.6",
         "prettus/l5-repository": "^3.0",
         "smalot/pdfparser": "^2.11",
+        "spatie/laravel-backup": "^10.3",
         "tuaititecnologia/krayin-rest-api": "^3.2",
         "webklex/laravel-imap": "^6.0"
     },

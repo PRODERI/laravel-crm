@@ -52,6 +52,38 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
         ],
 
+        /*
+         * Destino local de spatie/laravel-backup. Es un disco privado: nunca debe
+         * exponerse por HTTP ni entrar en el repo (storage/app ya esta en .gitignore),
+         * porque los volcados contienen datos personales de leads y contactos.
+         */
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/backups'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
+        /*
+         * Destino externo opcional de los backups. Se activa solo cuando
+         * BACKUP_S3_BUCKET tiene valor (ver config/backup.php). Requiere ademas
+         * instalar el driver: composer require league/flysystem-aws-s3-v3 "^3.0"
+         *
+         * Usa credenciales propias y separadas de las del disco 's3' de la app,
+         * para poder dar al backup una cuenta con permisos de solo escritura.
+         */
+        'backups_s3' => [
+            'driver' => 's3',
+            'key' => env('BACKUP_S3_ACCESS_KEY_ID'),
+            'secret' => env('BACKUP_S3_SECRET_ACCESS_KEY'),
+            'region' => env('BACKUP_S3_DEFAULT_REGION'),
+            'bucket' => env('BACKUP_S3_BUCKET'),
+            'endpoint' => env('BACKUP_S3_ENDPOINT'),
+            'use_path_style_endpoint' => env('BACKUP_S3_PATH_STYLE_ENDPOINT', false),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
     ],
 
     /*
