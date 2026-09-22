@@ -1914,6 +1914,7 @@ return [
                         'rotten-indicator' => 'Rotten Indicator',
                         'sales-person' => 'Sales Person',
                         'estimated-lead-value' => 'Estimated Lead Value',
+                        'created-at' => 'Created At',
                         'source' => 'Source',
                         'lead-type' => 'Lead Type',
                         'tags' => 'Tags',

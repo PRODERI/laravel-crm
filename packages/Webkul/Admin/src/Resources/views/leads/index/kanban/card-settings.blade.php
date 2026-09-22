@@ -85,6 +85,7 @@
                         { key: 'rottenDays', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.rotten-indicator')' },
                         { key: 'assignedUser', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.sales-person')' },
                         { key: 'leadValue', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.estimated-lead-value')' },
+                        { key: 'createdAt', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.created-at')' },
                         { key: 'source', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.source')' },
                         { key: 'type', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.lead-type')' },
                         { key: 'tags', label: '@lang('admin::app.leads.index.kanban.toolbar.card-settings.tags')' },

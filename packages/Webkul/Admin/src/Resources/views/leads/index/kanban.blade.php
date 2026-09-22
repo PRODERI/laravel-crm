@@ -193,6 +193,15 @@
                                         </div>
 
                                         <div
+                                            class="flex items-center gap-1 rounded-xl bg-gray-200 px-2 py-1 text-xs font-medium dark:bg-gray-800 dark:text-white"
+                                            v-if="cardFields.createdAt && element.created_at"
+                                        >
+                                            <span class="icon-calendar text-sm"></span>
+
+                                            @{{ $admin.formatDate(element.created_at, 'DD/MM/yyyy', timezone) }}
+                                        </div>
+
+                                        <div
                                             class="rounded-xl bg-gray-200 px-2 py-1 text-xs font-medium dark:bg-gray-800 dark:text-white"
                                             v-if="cardFields.source && element.source"
                                         >
@@ -360,10 +369,13 @@
                         rottenDays: true,
                         assignedUser: true,
                         leadValue: true,
+                        createdAt: true,
                         source: true,
                         type: true,
                         tags: true,
                     },
+
+                    timezone: "{{ config('app.timezone') }}",
 
                     tagTextColor: {
                         '#FEE2E2': '#DC2626',

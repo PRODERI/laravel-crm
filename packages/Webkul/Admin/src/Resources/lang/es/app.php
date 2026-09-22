@@ -1916,6 +1916,7 @@ return [
                         'rotten-indicator' => 'Indicador de Podrido',
                         'sales-person' => 'Persona de Ventas',
                         'estimated-lead-value' => 'Valor Estimado del Lead',
+                        'created-at' => 'Fecha de Creación',
                         'source' => 'Fuente',
                         'lead-type' => 'Tipo de Lead',
                         'tags' => 'Etiquetas',
