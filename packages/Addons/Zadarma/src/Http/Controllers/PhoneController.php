@@ -9,6 +9,7 @@ use Addons\Zadarma\Services\PhoneLeadMatcher;
 use Addons\Zadarma\Services\ZadarmaClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Webkul\Admin\Http\Controllers\Controller;
 
@@ -77,8 +78,17 @@ class PhoneController extends Controller
                 'login' => $extension,
             ]);
         } catch (\Throwable $exception) {
+            /**
+             * The raw message went to the agent's screen, where a Guzzle or
+             * PHP error is noise they cannot act on. It belongs in the log.
+             */
+            Log::warning('Zadarma: could not issue a WebRTC key.', [
+                'extension' => $extension,
+                'exception' => $exception->getMessage(),
+            ]);
+
             return response()->json([
-                'message' => trans('zadarma::app.phone.key-error', ['error' => $exception->getMessage()]),
+                'message' => trans('zadarma::app.phone.key-error'),
             ], 422);
         }
     }

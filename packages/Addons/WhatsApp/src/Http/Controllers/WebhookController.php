@@ -59,6 +59,8 @@ class WebhookController extends Controller
 
         $payload = $request->json()->all();
 
+        $this->warnOnForeignSession($settings, $payload);
+
         match ($payload['type'] ?? null) {
             'message' => $this->handleMessage($payload),
             'session.connected' => $this->whatsAppSettingRepository->updateConnectionStatus('connected', $payload['number'] ?? null),
@@ -67,6 +69,37 @@ class WebhookController extends Controller
         };
 
         return response()->noContent();
+    }
+
+    /**
+     * Warns when an event names a session other than this installation's.
+     *
+     * Baileys is shared between PRODERI and ACOFICUM, and the only thing
+     * keeping one installation from accepting the other's events is that each
+     * was given a different `webhookSecret` on the microservice side — an
+     * operational promise, not something this code checks.
+     *
+     * Deliberately only a warning. Rejecting on a mismatch would be the real
+     * guard, but if `session_id` here ever disagreed with the microservice's
+     * own id, it would silently stop every message and lead capture would die
+     * with nothing looking broken. Let the log prove they agree first; then
+     * this can become an `abort(403)`.
+     */
+    protected function warnOnForeignSession($settings, array $payload): void
+    {
+        $session = $payload['session'] ?? null;
+
+        if (empty($settings->session_id) || empty($session)) {
+            return;
+        }
+
+        if ($session !== $settings->session_id) {
+            Log::warning('WhatsApp webhook: event belongs to another session.', [
+                'payload_session'  => $session,
+                'expected_session' => $settings->session_id,
+                'event_type'       => $payload['type'] ?? null,
+            ]);
+        }
     }
 
     /**
@@ -128,7 +161,19 @@ class WebhookController extends Controller
         $number = $payload['number'] ?? null;
 
         if (empty($waMessageId) || empty($remoteJid) || empty($number)) {
-            Log::warning('WhatsApp webhook: message event missing required fields.', $payload);
+            /**
+             * Which fields are missing, not the payload: it carries `text` —
+             * the customer's own message — and application logs are kept
+             * longer and read more widely than the database this would
+             * otherwise stay in.
+             */
+            Log::warning('WhatsApp webhook: message event missing required fields.', [
+                'missing' => array_keys(array_filter([
+                    'waMessageId' => empty($waMessageId),
+                    'remoteJid'   => empty($remoteJid),
+                    'number'      => empty($number),
+                ])),
+            ]);
 
             return;
         }

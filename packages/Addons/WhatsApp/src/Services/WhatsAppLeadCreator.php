@@ -152,8 +152,17 @@ class WhatsAppLeadCreator
      */
     protected function findPersonByPhone(string $phoneNumber)
     {
-        $significant = substr($phoneNumber, -10);
-        $lastFour = substr($phoneNumber, -4);
+        /**
+         * Normalised rather than trusted to already be digits: the value comes
+         * from the webhook payload, and a `%` or `_` reaching the `LIKE` below
+         * would widen the match to people who have nothing to do with this
+         * number. Stripping non-digits removes the wildcards and the
+         * assumption at the same time.
+         */
+        $digits = preg_replace('/\D+/', '', $phoneNumber);
+
+        $significant = substr($digits, -10);
+        $lastFour = substr($digits, -4);
 
         $candidates = $this->personRepository
             ->getModel()

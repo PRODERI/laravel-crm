@@ -8,6 +8,7 @@ use Addons\Zadarma\Services\ZadarmaClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Webkul\Admin\Http\Controllers\Controller;
 use Webkul\User\Repositories\UserRepository;
@@ -112,6 +113,14 @@ class SettingsController extends Controller
                 'message' => trans('zadarma::app.settings.index.connection-success'),
             ]);
         } catch (\Throwable $exception) {
+            Log::warning('Zadarma: connection test failed.', ['exception' => $exception->getMessage()]);
+
+            /**
+             * The one place the raw message is kept. "Probar conexión" exists
+             * to say *why* it failed, and the admin who pressed it is the
+             * person meant to read the answer — hiding it would leave them
+             * reading server logs to configure a settings screen.
+             */
             return response()->json([
                 'message' => trans('zadarma::app.settings.index.connection-failed', ['error' => $exception->getMessage()]),
             ], 422);

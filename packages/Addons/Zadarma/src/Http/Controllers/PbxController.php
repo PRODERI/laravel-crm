@@ -6,6 +6,7 @@ use Addons\Zadarma\Repositories\ZadarmaSettingRepository;
 use Addons\Zadarma\Services\ZadarmaClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Webkul\Admin\Http\Controllers\Controller;
 
 /**
@@ -31,7 +32,7 @@ class PbxController extends Controller
 
             return response()->json($client->getPbxRedirection($extension));
         } catch (\Throwable $exception) {
-            return response()->json(['message' => $exception->getMessage()], 422);
+            return $this->pbxError($exception, 'showRedirection', ['extension' => $extension]);
         }
     }
 
@@ -67,7 +68,7 @@ class PbxController extends Controller
 
             return response()->json($result);
         } catch (\Throwable $exception) {
-            return response()->json(['message' => $exception->getMessage()], 422);
+            return $this->pbxError($exception, 'updateRedirection', ['extension' => $extension]);
         }
     }
 
@@ -82,8 +83,29 @@ class PbxController extends Controller
 
             return response()->json(['numbers' => $client->getDirectNumbers()]);
         } catch (\Throwable $exception) {
-            return response()->json(['message' => $exception->getMessage()], 422);
+            return $this->pbxError($exception, 'directNumbers');
         }
+    }
+
+    /**
+     * A `RuntimeException` here is one we raised on purpose — either "the
+     * addon is not configured" or the message Zadarma's own API returned —
+     * and the admin is exactly who needs to read it. Anything else is
+     * internal detail (a Guzzle failure, a PHP error) that helps nobody on
+     * screen, so it goes to the log and the response stays generic.
+     */
+    protected function pbxError(\Throwable $exception, string $operation, array $context = []): JsonResponse
+    {
+        Log::warning('Zadarma PBX operation failed.', $context + [
+            'operation' => $operation,
+            'exception' => $exception->getMessage(),
+        ]);
+
+        return response()->json([
+            'message' => $exception instanceof \RuntimeException
+                ? $exception->getMessage()
+                : trans('zadarma::app.settings.index.pbx-error'),
+        ], 422);
     }
 
     protected function client(): ZadarmaClient

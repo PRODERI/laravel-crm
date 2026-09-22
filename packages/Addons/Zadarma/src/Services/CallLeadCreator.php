@@ -3,6 +3,7 @@
 namespace Addons\Zadarma\Services;
 
 use Addons\Zadarma\Repositories\ZadarmaExtensionMappingRepository;
+use Illuminate\Support\Facades\Log;
 use Webkul\Contact\Repositories\PersonRepository;
 use Webkul\Lead\Repositories\LeadRepository;
 use Webkul\Lead\Repositories\PipelineRepository;
@@ -50,7 +51,25 @@ class CallLeadCreator
         }
 
         $pipeline = $this->pipelineRepository->getDefaultPipeline();
-        $stage = $pipeline->stages()->first();
+        $stage = $pipeline?->stages()->first();
+        $type = $this->typeRepository->first();
+
+        /**
+         * An installation with no default pipeline, no stages on it, or no
+         * lead types is misconfigured rather than broken — but reading `->id`
+         * off any of them throws, and this runs inside the webhook, so the
+         * whole call event would fail and Zadarma would retry it forever.
+         * Better to skip the Lead and leave the call logged.
+         */
+        if (! $stage || ! $type) {
+            Log::warning('Zadarma: cannot create a Lead from a call, the installation is missing pipeline stages or lead types.', [
+                'has_pipeline' => (bool) $pipeline,
+                'has_stage'    => (bool) $stage,
+                'has_type'     => (bool) $type,
+            ]);
+
+            return null;
+        }
 
         return $this->leadRepository->create([
             'entity_type' => 'leads',
@@ -61,7 +80,7 @@ class CallLeadCreator
             'lead_pipeline_id' => $pipeline->id,
             'lead_pipeline_stage_id' => $stage->id,
             'lead_source_id' => $this->sourceId(),
-            'lead_type_id' => $this->typeRepository->first()->id,
+            'lead_type_id' => $type->id,
             'person' => [
                 'entity_type' => 'persons',
                 'name' => trans('zadarma::app.lead.person-from-call', ['number' => $phoneNumber]),
