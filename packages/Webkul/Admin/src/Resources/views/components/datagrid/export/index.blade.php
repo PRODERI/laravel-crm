@@ -216,9 +216,19 @@
                                 /**
                                  * Link generation.
                                  */
+                                const path = this.src.split('?')[0].split('/').filter(Boolean);
+                                const code = path[path.length - 1] || 'export';
+
+                                const now = new Date();
+                                const date = [
+                                    now.getFullYear(),
+                                    String(now.getMonth() + 1).padStart(2, '0'),
+                                    String(now.getDate()).padStart(2, '0'),
+                                ].join('-');
+
                                 const link = document.createElement('a');
                                 link.href = url;
-                                link.setAttribute('download', `${(Math.random() + 1).toString(36).substring(7)}.${this.format}`);
+                                link.setAttribute('download', `${code}_${date}.${this.format}`);
 
                                 /**
                                  * Adding a link to a document, clicking on the link, and then removing the link.
