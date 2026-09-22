@@ -3,6 +3,7 @@
 namespace Webkul\Admin\Helpers\Reporting;
 
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Webkul\Attribute\Models\Attribute;
 use Webkul\Lead\Repositories\LeadRepository;
@@ -383,6 +384,55 @@ class Lead extends AbstractReporting
             $join->on('fecha_venta_values.entity_id', '=', 'leads.id')
                 ->where('fecha_venta_values.entity_type', '=', 'leads')
                 ->where('fecha_venta_values.attribute_id', '=', $fechaVentaAttributeId);
+        });
+    }
+
+    /**
+     * Ventas por vendedor (el usuario asignado al lead) dentro del rango.
+     *
+     * Filtra por `fecha_venta` y por las etapas ganadas del pipeline
+     * seleccionado, igual que `getTotalWonLeadValue()`, para que este bloque
+     * cuadre con el KPI de "Ingresos Ganados" de arriba: un lead ganado sin
+     * `fecha_venta` no cuenta en ninguno de los dos.
+     *
+     * @param  int|null  $limit
+     * @param  string  $orderBy  `revenue` (monto vendido) o `total_deals`
+     *                           (cantidad de ventas cerradas).
+     */
+    public function getTopSalesPersons($limit = null, string $orderBy = 'revenue'): Collection
+    {
+        $tablePrefix = DB::getTablePrefix();
+
+        $query = $this->leadRepository
+            ->resetModel()
+            ->select(
+                'leads.user_id',
+                // Alias propio: `name` a secas chocaria con los accessors
+                // del modelo Lead al leer la fila resultante.
+                'users.name as sales_person_name',
+                DB::raw('SUM('.$tablePrefix.'leads.lead_value) as revenue'),
+                DB::raw('COUNT(DISTINCT '.$tablePrefix.'leads.id) as total_deals')
+            )
+            ->leftJoin('users', 'leads.user_id', '=', 'users.id')
+            ->whereIn('lead_pipeline_stage_id', $this->wonStageIds);
+
+        $this->joinFechaVenta($query);
+
+        $items = $query
+            ->whereBetween('fecha_venta_values.date_value', [$this->startDate, $this->endDate])
+            ->groupBy('leads.user_id', 'users.name')
+            ->orderByDesc($orderBy === 'total_deals' ? 'total_deals' : 'revenue')
+            ->limit($limit)
+            ->get();
+
+        return $items->map(function ($item) {
+            return [
+                'id' => $item->user_id,
+                'name' => $item->sales_person_name ?: trans('admin::app.dashboard.index.top-sales-persons.unassigned'),
+                'revenue' => (float) $item->revenue,
+                'formatted_revenue' => core()->formatBasePrice($item->revenue),
+                'total_deals' => (int) $item->total_deals,
+            ];
         });
     }
 

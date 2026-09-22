@@ -8,11 +8,15 @@ use Webkul\Admin\Helpers\Reporting\Activity;
 use Webkul\Admin\Helpers\Reporting\Lead;
 use Webkul\Admin\Helpers\Reporting\Organization;
 use Webkul\Admin\Helpers\Reporting\Person;
-use Webkul\Admin\Helpers\Reporting\Product;
 use Webkul\Admin\Helpers\Reporting\Quote;
 
 class Dashboard
 {
+    /**
+     * Numero maximo de vendedores que se grafican en el tablero.
+     */
+    public const TOP_SALES_PERSONS_LIMIT = 10;
+
     /**
      * Create a controller instance.
      *
@@ -21,7 +25,6 @@ class Dashboard
     public function __construct(
         protected Lead $leadReporting,
         protected Activity $activityReporting,
-        protected Product $productReporting,
         protected Person $personReporting,
         protected Organization $organizationReporting,
         protected Quote $quoteReporting,
@@ -97,19 +100,19 @@ class Dashboard
     }
 
     /**
-     * Returns top selling products statistics.
+     * Ventas por vendedor ordenadas por monto vendido.
      */
-    public function getTopSellingProducts(): Collection
+    public function getTopSalesPersonsByRevenue(): Collection
     {
-        return $this->productReporting->getTopSellingProductsByRevenue(5);
+        return $this->leadReporting->getTopSalesPersons(self::TOP_SALES_PERSONS_LIMIT, 'revenue');
     }
 
     /**
-     * Returns top selling products statistics.
+     * Ventas por vendedor ordenadas por cantidad de ventas cerradas.
      */
-    public function getTopPersons(): Collection
+    public function getTopSalesPersonsByCount(): Collection
     {
-        return $this->personReporting->getTopCustomersByRevenue(5);
+        return $this->leadReporting->getTopSalesPersons(self::TOP_SALES_PERSONS_LIMIT, 'total_deals');
     }
 
     /**

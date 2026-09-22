@@ -33,6 +33,25 @@
                     type: Number,
                     default: 3.23,
                 },
+
+                /**
+                 * 'y' dibuja las barras en horizontal — util cuando las
+                 * etiquetas son nombres largos y no numeros o fechas.
+                 */
+                indexAxis: {
+                    type: String,
+                    default: 'x',
+                },
+
+                /**
+                 * Valores ya formateados (moneda, unidades...) alineados con
+                 * `labels`, para el tooltip. Vacio = tooltip por defecto de
+                 * Chart.js, que es lo que usan el resto de graficos.
+                 */
+                formattedValues: {
+                    type: Array,
+                    default: () => [],
+                },
             },
 
             data() {
@@ -57,6 +76,20 @@
                         this.chart.destroy();
                     }
 
+                    const plugins = {
+                        legend: {
+                            display: false
+                        },
+                    };
+
+                    if (this.formattedValues.length) {
+                        plugins.tooltip = {
+                            callbacks: {
+                                label: (context) => this.formattedValues[context.dataIndex] ?? context.formattedValue,
+                            },
+                        };
+                    }
+
                     this.chart = new Chart(document.getElementById(this.$.uid + '_chart'), {
                         type: 'bar',
                         
@@ -68,12 +101,10 @@
 
                         options: {
                             aspectRatio: this.aspectRatio,
+
+                            indexAxis: this.indexAxis,
                             
-                            plugins: {
-                                legend: {
-                                    display: false
-                                },
-                            },
+                            plugins,
                             
                             scales: {
                                 x: {

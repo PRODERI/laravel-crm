@@ -26,6 +26,16 @@ use Webkul\User\Repositories\UserRepository;
  */
 class WebhookController extends Controller
 {
+    /**
+     * Mirrors the `type` enum on `whatsapp_messages`. Baileys can grow new
+     * `messageType` values (reactions, revokes, edits), and writing one
+     * straight into the enum throws — which the microservice reads as a 5xx,
+     * burns its four retries against, and then drops the message for good.
+     * An unknown type is worth storing as `received` and reviewing in the
+     * log; it is not worth losing the customer's text over.
+     */
+    protected const MESSAGE_TYPES = ['received', 'sent_api', 'echo'];
+
     public function __construct(
         protected WhatsAppSettingRepository $whatsAppSettingRepository,
         protected WhatsAppMessageRepository $whatsAppMessageRepository,
@@ -142,10 +152,21 @@ class WebhookController extends Controller
             ? Carbon::createFromTimestamp($payload['timestamp'], config('app.timezone'))
             : now();
 
+        $type = $payload['messageType'] ?? 'received';
+
+        if (! in_array($type, self::MESSAGE_TYPES, true)) {
+            Log::warning('WhatsApp webhook: unknown messageType, stored as received.', [
+                'wa_message_id' => $waMessageId,
+                'message_type'  => $type,
+            ]);
+
+            $type = 'received';
+        }
+
         $message = $this->whatsAppMessageRepository->create([
             'conversation_id' => $conversation->id,
             'wa_message_id' => $waMessageId,
-            'type' => $payload['messageType'] ?? 'received',
+            'type' => $type,
             'body' => $payload['text'] ?? null,
             'media_type' => $payload['mediaType'] ?? null,
             'sent_at' => $sentAt,

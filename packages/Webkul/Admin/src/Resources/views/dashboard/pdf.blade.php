@@ -400,63 +400,32 @@
                 </div>
             </div>
 
-            <!-- Top Selling Products -->
+            <!-- Ventas por Vendedor -->
             <div class="section">
                 <div class="section-title">
-                    @lang('admin::app.dashboard.index.pdf.top-selling-products')
+                    @lang('admin::app.dashboard.index.pdf.top-sales-persons')
                 </div>
 
                 <div class="table-wrapper">
                     <table class="{{ $isRTL ? 'rtl' : '' }}">
                         <thead>
                             <tr>
-                                <th>@lang('admin::app.dashboard.index.pdf.product')</th>
-                                <th>@lang('admin::app.dashboard.index.pdf.price')</th>
+                                <th>@lang('admin::app.dashboard.index.pdf.sales-person')</th>
+                                <th>@lang('admin::app.dashboard.index.pdf.deals')</th>
                                 <th>@lang('admin::app.dashboard.index.pdf.total')</th>
                             </tr>
                         </thead>
 
                         <tbody>
-                            @forelse ($topSellingProducts as $product)
+                            @forelse ($topSalesPersons as $salesPerson)
                                 <tr>
-                                    <td>{{ $product['name'] ?? '-' }}</td>
-                                    <td>{{ $product['formatted_price'] }}</td>
-                                    <td>{{ $product['formatted_revenue'] }}</td>
+                                    <td>{{ $salesPerson['name'] ?? '-' }}</td>
+                                    <td>{{ $salesPerson['total_deals'] }}</td>
+                                    <td>{{ $salesPerson['formatted_revenue'] }}</td>
                                 </tr>
                             @empty
                                 <tr>
                                     <td colspan="3">-</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Top Persons -->
-            <div class="section">
-                <div class="section-title">
-                    @lang('admin::app.dashboard.index.pdf.top-persons')
-                </div>
-
-                <div class="table-wrapper">
-                    <table class="{{ $isRTL ? 'rtl' : '' }}">
-                        <thead>
-                            <tr>
-                                <th>@lang('admin::app.dashboard.index.pdf.person')</th>
-                                <th>@lang('admin::app.dashboard.index.pdf.total')</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            @forelse ($topPersons as $person)
-                                <tr>
-                                    <td>{{ $person['name'] ?? '-' }}</td>
-                                    <td>{{ $person['formatted_revenue'] }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="2">-</td>
                                 </tr>
                             @endforelse
                         </tbody>

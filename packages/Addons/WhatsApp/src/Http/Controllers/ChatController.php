@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Webkul\Admin\Http\Controllers\Controller;
 use Webkul\Lead\Repositories\LeadRepository;
@@ -182,6 +183,23 @@ class ChatController extends Controller
         $sentAt = now();
 
         /**
+         * `wa_message_id` is NOT NULL, so a 200 that omits the id would throw
+         * below — after WhatsApp already delivered the message. The `local:`
+         * prefix keeps the row writable and marks the id as ours: the echo
+         * for this send carries WhatsApp's real id, so it won't dedupe
+         * against this row and will land as a second copy in the thread.
+         * A visible duplicate beats a delivered message with no record.
+         */
+        if (empty($waMessageId)) {
+            $waMessageId = 'local:'.Str::uuid();
+
+            Log::warning('WhatsApp send accepted without a waMessageId.', [
+                'conversation_id' => $conversation->id,
+                'placeholder_id'  => $waMessageId,
+            ]);
+        }
+
+        /**
          * Stored only once WhatsApp accepted it: a file kept for a send that
          * never happened would show in the history as if it had been
          * delivered. Private disk — served solely through `media()`.
@@ -201,13 +219,30 @@ class ChatController extends Controller
          * delivery is deduped by `wa_message_id`, so when it does arrive
          * it's a no-op against this row, not a duplicate.
          */
-        $message = $this->whatsAppMessageRepository->create([
-            'conversation_id' => $conversation->id,
-            'wa_message_id' => $waMessageId,
-            'type' => 'sent_api',
-            'body' => $request->input('message'),
-            'sent_at' => $sentAt,
-        ] + $media);
+        try {
+            $message = $this->whatsAppMessageRepository->create([
+                'conversation_id' => $conversation->id,
+                'wa_message_id' => $waMessageId,
+                'type' => 'sent_api',
+                'body' => $request->input('message'),
+                'sent_at' => $sentAt,
+            ] + $media);
+        } catch (\Throwable $exception) {
+            /**
+             * Past the point of no return: the customer has the message, so
+             * the one thing this must not do is read like a send failure —
+             * the agent would retry and WhatsApp would deliver it twice.
+             */
+            Log::error('WhatsApp message delivered but not recorded.', [
+                'conversation_id' => $conversation->id,
+                'wa_message_id'   => $waMessageId,
+                'exception'       => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => trans('whatsapp::app.chat.sent-not-recorded'),
+            ], 500);
+        }
 
         $this->whatsAppConversationRepository->touchLastMessageAt($conversation->id, $sentAt);
 

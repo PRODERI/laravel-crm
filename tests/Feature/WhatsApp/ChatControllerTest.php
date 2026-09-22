@@ -265,3 +265,38 @@ it('surfaces a friendly error when the microservice is unreachable, without cras
 
     deleteChatFixture($conversation);
 });
+
+/**
+ * The mirror of the test above: here the send *did* happen. `wa_message_id`
+ * is NOT NULL, so a 200 without an id used to throw after WhatsApp had
+ * already delivered the message — the agent saw a failure and resent it.
+ */
+it('records a delivered message even when the microservice returns no id', function () {
+    $admin = getDefaultAdmin();
+    $conversation = createChatFixtureConversation();
+
+    whatsAppSettingsRepository()->getSettings()->update([
+        'service_url' => 'http://microservice.test',
+        'session_id'  => 'test',
+        'api_key'     => 'test-key',
+    ]);
+
+    Http::fake([
+        '*/send*' => Http::response([]),
+    ]);
+
+    try {
+        $response = test()->actingAs($admin)->postJson(
+            route('admin.whatsapp.messages.store', $conversation->lead_id),
+            ['message' => 'Mensaje sin id de respuesta']
+        )->assertOK();
+
+        $message = WhatsAppMessage::find($response->json('message.id'));
+
+        expect($message)->not->toBeNull();
+        expect($message->body)->toBe('Mensaje sin id de respuesta');
+        expect($message->wa_message_id)->toStartWith('local:');
+    } finally {
+        deleteChatFixture($conversation);
+    }
+});

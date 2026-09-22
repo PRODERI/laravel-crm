@@ -2198,8 +2198,9 @@ return [
                 'revenue-by-sources' => 'Revenue By Sources',
                 'revenue-by-types' => 'Revenue By Types',
                 'open-leads-by-stages' => 'Open Leads By Stages',
-                'top-selling-products' => 'Top Selling Products',
-                'top-persons' => 'Top Persons',
+                'top-sales-persons' => 'Sales by Sales Person',
+                'sales-person' => 'Sales Person',
+                'deals' => 'Deals',
             ],
             'revenue' => [
                 'lost-revenue' => 'Lost Revenue',
@@ -2229,15 +2230,13 @@ return [
                 'empty-title' => 'No Data Available',
                 'empty-info' => 'No data available for selected interval',
             ],
-            'top-selling-products' => [
-                'title' => 'Top Products',
-                'empty-title' => 'No Products Found',
-                'empty-info' => 'No products available for selected interval',
-            ],
-            'top-persons' => [
-                'title' => 'Top Persons',
-                'empty-title' => 'No Persons Found',
-                'empty-info' => 'No persons available for selected interval',
+            'top-sales-persons' => [
+                'revenue-title' => 'Sales by Sales Person (Revenue)',
+                'count-title' => 'Sales by Sales Person (Deals)',
+                'deals' => 'deals',
+                'unassigned' => 'Unassigned',
+                'empty-title' => 'No Sales Found',
+                'empty-info' => 'No closed sales available for selected interval',
             ],
             'open-leads-by-states' => [
                 'title' => 'Open Leads By Stages',

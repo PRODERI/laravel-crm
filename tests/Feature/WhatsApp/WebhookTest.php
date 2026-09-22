@@ -273,3 +273,37 @@ it('stores an echo message without treating it as a new inbound conversation tri
     $conversation->delete();
     $message->delete();
 });
+
+/**
+ * `type` is a three-value enum, so a `messageType` Baileys adds later used to
+ * throw — and the microservice only retries on 5xx, so it burned its four
+ * attempts and dropped the customer's message with no alert.
+ */
+it('keeps a message whose messageType is not one the enum knows', function () {
+    $waMessageId = 'test-msg-'.uniqid();
+    $phone = '549999'.rand(1000, 9999);
+
+    signedWhatsAppWebhookPost([
+        'type' => 'message',
+        'session' => 'test',
+        'messageType' => 'reaction',
+        'waMessageId' => $waMessageId,
+        'remoteJid' => $phone.'@s.whatsapp.net',
+        'number' => $phone,
+        'text' => 'Mensaje con un tipo que el enum no conoce',
+        'timestamp' => now()->timestamp,
+    ])->assertNoContent();
+
+    $message = WhatsAppMessage::where('wa_message_id', $waMessageId)->first();
+
+    expect($message)->not->toBeNull();
+    expect($message->type)->toBe('received');
+    expect($message->body)->toBe('Mensaje con un tipo que el enum no conoce');
+
+    $conversation = WhatsAppConversation::find($message->conversation_id);
+
+    $lead = $conversation->lead_id ? Lead::find($conversation->lead_id) : null;
+    $lead?->delete();
+    $conversation->delete();
+    $message->delete();
+});

@@ -26,8 +26,8 @@ class DashboardController extends Controller
         'total-leads' => 'getTotalLeadsStats',
         'revenue-by-sources' => 'getLeadsStatsBySources',
         'revenue-by-types' => 'getLeadsStatsByTypes',
-        'top-selling-products' => 'getTopSellingProducts',
-        'top-persons' => 'getTopPersons',
+        'top-sales-persons-revenue' => 'getTopSalesPersonsByRevenue',
+        'top-sales-persons-count' => 'getTopSalesPersonsByCount',
         'open-leads-by-states' => 'getOpenLeadsByStates',
     ];
 
@@ -88,9 +88,7 @@ class DashboardController extends Controller
 
         $openLeadsByStates = $this->dashboardHelper->getOpenLeadsByStates();
 
-        $topSellingProducts = $this->dashboardHelper->getTopSellingProducts();
-
-        $topPersons = $this->dashboardHelper->getTopPersons();
+        $topSalesPersons = $this->dashboardHelper->getTopSalesPersonsByRevenue();
 
         return $this->downloadPDF(
             view('admin::dashboard.pdf', [
@@ -103,8 +101,7 @@ class DashboardController extends Controller
                 'revenueBySources' => $revenueBySources,
                 'revenueByTypes' => $revenueByTypes,
                 'openLeadsByStates' => $openLeadsByStates,
-                'topSellingProducts' => $topSellingProducts,
-                'topPersons' => $topPersons,
+                'topSalesPersons' => $topSalesPersons,
             ])->render(),
             'Dashboard_Report_'.now()->format('d-m-Y')
         );

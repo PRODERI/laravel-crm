@@ -56,11 +56,11 @@
             @include('admin::dashboard.index.total-leads')
 
             <div class="flex gap-4 max-lg:flex-wrap">
-                <!-- Total Products -->
-                @include('admin::dashboard.index.top-selling-products')
+                <!-- Ventas por Vendedor (Monto) -->
+                @include('admin::dashboard.index.top-sales-persons-revenue')
 
-                <!-- Total Persons -->
-                @include('admin::dashboard.index.top-persons')
+                <!-- Ventas por Vendedor (Cantidad) -->
+                @include('admin::dashboard.index.top-sales-persons-count')
             </div>
         </div>
 

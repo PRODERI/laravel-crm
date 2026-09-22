@@ -2199,8 +2199,9 @@ return [
                 'revenue-by-sources' => 'Ingresos por Fuentes',
                 'revenue-by-types' => 'Ingresos por Tipos',
                 'open-leads-by-stages' => 'Leads Abiertos por Etapas',
-                'top-selling-products' => 'Productos Más Vendidos',
-                'top-persons' => 'Personas Más Destacadas',
+                'top-sales-persons' => 'Ventas por Vendedor',
+                'sales-person' => 'Vendedor',
+                'deals' => 'Ventas',
             ],
             'revenue' => [
                 'lost-revenue' => 'Ingresos Perdidos',
@@ -2230,15 +2231,13 @@ return [
                 'empty-title' => 'No Hay Datos Disponibles',
                 'empty-info' => 'No hay datos disponibles para el intervalo seleccionado',
             ],
-            'top-selling-products' => [
-                'title' => 'Productos Más Vendidos',
-                'empty-title' => 'No Se Encontraron Productos',
-                'empty-info' => 'No hay productos disponibles para el intervalo seleccionado',
-            ],
-            'top-persons' => [
-                'title' => 'Personas Más Destacadas',
-                'empty-title' => 'No Se Encontraron Personas',
-                'empty-info' => 'No hay personas disponibles para el intervalo seleccionado',
+            'top-sales-persons' => [
+                'revenue-title' => 'Ventas por Vendedor (Monto)',
+                'count-title' => 'Ventas por Vendedor (Cantidad)',
+                'deals' => 'ventas',
+                'unassigned' => 'Sin asignar',
+                'empty-title' => 'No Se Encontraron Ventas',
+                'empty-info' => 'No hay ventas cerradas para el intervalo seleccionado',
             ],
             'open-leads-by-states' => [
                 'title' => 'Leads Abiertos por Etapas',

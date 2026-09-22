@@ -39,6 +39,7 @@ return [
         'no-conversation' => 'Este Lead todavía no tiene conversación de WhatsApp.',
         'not-configured' => 'WhatsApp todavía no está completamente configurado. Pedile a un admin que lo configure en Settings.',
         'send-failed' => 'No se pudo enviar el mensaje: :error',
+        'sent-not-recorded' => 'El mensaje SÍ se envió al cliente, pero no se pudo guardar en el historial. No lo reenvíes: le llegaría dos veces. Avisá a un admin.',
         'empty' => 'Todavía no hay mensajes.',
         'type-received' => 'Recibido',
         'type-sent_api' => 'Enviado desde el CRM',

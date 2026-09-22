@@ -39,6 +39,7 @@ return [
         'no-conversation' => 'This Lead has no WhatsApp conversation yet.',
         'not-configured' => 'WhatsApp isn\'t fully configured yet. Ask an admin to set it up in Settings.',
         'send-failed' => 'Could not send the message: :error',
+        'sent-not-recorded' => 'The message WAS sent to the customer, but could not be saved to the history. Do not resend it — they would get it twice. Let an admin know.',
         'empty' => 'No messages yet.',
         'type-received' => 'Received',
         'type-sent_api' => 'Sent from CRM',
