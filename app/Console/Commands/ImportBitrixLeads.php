@@ -196,11 +196,11 @@ class ImportBitrixLeads extends Command
             ? '=== MODO COMMIT: se van a escribir datos ==='
             : '=== MODO DRY-RUN: solo reporte, nada se escribe (usa --commit para aplicar) ===');
 
-        $this->line('Alcance: filas con Etapa != "oculto" y Responsable en '.implode(', ', array_keys(self::OWNER_EMAILS)));
+        $this->line('Alcance: filas con Etapa != "oculto" y Responsable en '.implode(', ', array_keys(static::OWNER_EMAILS)));
         $this->newLine();
 
         $this->ensureAuxiliaryAttributes();
-        $this->call('crm:install-sales-attributes');
+        $this->prepareAttributes();
         $this->newLine();
 
         $this->resolveOwners();
@@ -226,6 +226,31 @@ class ImportBitrixLeads extends Command
         }
 
         return $this->errors ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * Whether a row owned by $responsable belongs to this import. Overridden
+     * by subclasses whose owners are matched some other way than by the
+     * OWNER_EMAILS keys.
+     */
+    protected function inScope(string $responsable): bool
+    {
+        return isset(static::OWNER_EMAILS[$responsable]);
+    }
+
+    /** Custom attributes this import relies on, installed before any row is read. */
+    protected function prepareAttributes(): void
+    {
+        $this->call('crm:install-sales-attributes');
+    }
+
+    /**
+     * Extra Person attributes taken from the row, merged into the payload of
+     * a Person that is about to be created. None by default.
+     */
+    protected function extraPersonData(array $row): array
+    {
+        return [];
     }
 
     /**
@@ -282,7 +307,7 @@ class ImportBitrixLeads extends Command
         $roleId = Role::where('name', 'Vendedor')->value('id')
             ?? Role::query()->value('id');
 
-        foreach (self::OWNER_EMAILS as $name => $email) {
+        foreach (static::OWNER_EMAILS as $name => $email) {
             $user = User::where('email', $email)->first();
 
             if ($user) {
@@ -322,14 +347,14 @@ class ImportBitrixLeads extends Command
     {
         $this->info('PIPELINE:');
 
-        foreach (self::STAGES as $stageName => [$code, $probability]) {
+        foreach (static::STAGES as $stageName => [$code, $probability]) {
             $this->stageCodes[$stageName] = $code;
         }
 
-        $pipeline = $this->pipelineRepository->findOneByField('name', self::PIPELINE_NAME);
+        $pipeline = $this->pipelineRepository->findOneByField('name', static::PIPELINE_NAME);
 
         if ($pipeline) {
-            $this->line('  = '.self::PIPELINE_NAME.' ya existe (id='.$pipeline->id.')');
+            $this->line('  = '.static::PIPELINE_NAME.' ya existe (id='.$pipeline->id.')');
 
             $this->pipelineId = $pipeline->id;
 
@@ -337,7 +362,7 @@ class ImportBitrixLeads extends Command
                 $this->stageIds[$stage->name] = $stage->id;
             }
 
-            foreach (array_keys(self::STAGES) as $stageName) {
+            foreach (array_keys(static::STAGES) as $stageName) {
                 if (! isset($this->stageIds[$stageName])) {
                     $this->warn("    falta la etapa \"{$stageName}\" en el pipeline existente — no se crea sola, revisar a mano");
                 }
@@ -346,13 +371,13 @@ class ImportBitrixLeads extends Command
             return;
         }
 
-        $this->line('  + '.self::PIPELINE_NAME.' '.($this->commit ? 'creado, marcado como pipeline por defecto' : '(se crearía, como pipeline por defecto)'));
+        $this->line('  + '.static::PIPELINE_NAME.' '.($this->commit ? 'creado, marcado como pipeline por defecto' : '(se crearía, como pipeline por defecto)'));
 
         if (! $this->commit) {
             $this->pipelineId = -1;
 
             $i = -1;
-            foreach (array_keys(self::STAGES) as $stageName) {
+            foreach (array_keys(static::STAGES) as $stageName) {
                 $this->stageIds[$stageName] = $i--;
             }
 
@@ -362,7 +387,7 @@ class ImportBitrixLeads extends Command
         $stages = [];
         $order = 1;
 
-        foreach (self::STAGES as $name => [$code, $probability]) {
+        foreach (static::STAGES as $name => [$code, $probability]) {
             $stages[] = [
                 'name' => $name,
                 'code' => $code,
@@ -372,7 +397,7 @@ class ImportBitrixLeads extends Command
         }
 
         $pipeline = $this->pipelineRepository->create([
-            'name' => self::PIPELINE_NAME,
+            'name' => static::PIPELINE_NAME,
             'is_default' => 1,
             'rotten_days' => 30,
             'stages' => $stages,
@@ -389,7 +414,7 @@ class ImportBitrixLeads extends Command
     {
         $this->info('ORÍGENES:');
 
-        $needed = array_unique([...array_values(self::SOURCE_MAP), self::DEFAULT_SOURCE]);
+        $needed = array_unique([...array_values(static::SOURCE_MAP), static::DEFAULT_SOURCE]);
 
         foreach ($needed as $name) {
             $source = $this->sourceRepository->findOneByField('name', $name);
@@ -414,7 +439,7 @@ class ImportBitrixLeads extends Command
 
     protected function resolveLeadType(): void
     {
-        $type = $this->typeRepository->findOneByField('name', self::LEAD_TYPE_NAME)
+        $type = $this->typeRepository->findOneByField('name', static::LEAD_TYPE_NAME)
             ?: $this->typeRepository->first();
 
         $this->leadTypeId = $type->id;
@@ -449,7 +474,7 @@ class ImportBitrixLeads extends Command
                 continue;
             }
 
-            if (! isset(self::OWNER_EMAILS[$responsable])) {
+            if (! $this->inScope($responsable)) {
                 continue;
             }
 
@@ -519,8 +544,8 @@ class ImportBitrixLeads extends Command
         $personId = $this->resolvePerson($row, $ownerId);
 
         $origen = $this->col($row, 'Origen');
-        $sourceName = self::SOURCE_MAP[$origen] ?? self::DEFAULT_SOURCE;
-        $sourceId = $this->sourceIds[$sourceName] ?? $this->sourceIds[self::DEFAULT_SOURCE];
+        $sourceName = static::SOURCE_MAP[$origen] ?? static::DEFAULT_SOURCE;
+        $sourceId = $this->sourceIds[$sourceName] ?? $this->sourceIds[static::DEFAULT_SOURCE];
 
         $title = $this->col($row, 'Nombre de la negociación') ?: "Bitrix #{$bitrixDealId}";
 
@@ -558,7 +583,7 @@ class ImportBitrixLeads extends Command
                 ?? $this->parseDate($this->col($row, 'Modificado'), true, 'Modificado');
         }
 
-        foreach (self::CUSTOM_FIELD_MAP as $csvColumn => [$code, $kind]) {
+        foreach (static::CUSTOM_FIELD_MAP as $csvColumn => [$code, $kind]) {
             $value = $this->col($row, $csvColumn);
 
             if ($value === '') {
@@ -643,7 +668,8 @@ class ImportBitrixLeads extends Command
 
         $firstName = $this->col($row, 'Contacto: Nombre');
         $lastName = $this->col($row, 'Contacto: Apellido');
-        $name = trim("{$firstName} {$lastName}") ?: ($this->col($row, 'Contacto') ?: 'Sin nombre');
+        $name = trim("{$firstName} {$lastName}")
+            ?: ($this->col($row, 'Contacto') ?: ($this->col($row, 'Nombre de la negociación') ?: 'Sin nombre'));
 
         $emails = [];
         foreach ([['Contacto: E-mail del trabajo', 'work'], ['Contacto: E-mail de la Casa', 'home']] as [$col, $label]) {
@@ -683,6 +709,8 @@ class ImportBitrixLeads extends Command
             $personData['contact_numbers'] = $numbers;
         }
 
+        $personData += $this->extraPersonData($row);
+
         /**
          * Bitrix itself has duplicate contact records (same email+phone
          * under two different Bitrix contact ids) — reproduce the same
@@ -695,6 +723,20 @@ class ImportBitrixLeads extends Command
         $computedUniqueId = implode('|', $uniqueIdParts);
         if ($numbers) {
             $computedUniqueId .= '|'.$numbers[0]['value'];
+        }
+
+        /**
+         * A contact with neither email nor phone (or a deal with no contact at
+         * all) would get `unique_id` = just the owner id, shared by every such
+         * person: the repository's unique index would reject the second one
+         * and the lookups below would merge unrelated people into the first.
+         * Give them a synthetic id tied to the Bitrix record instead, which is
+         * also what makes re-running the import find them again.
+         */
+        $synthetic = ! $emails && ! $numbers;
+
+        if ($synthetic) {
+            $computedUniqueId = $ownerId.'|bitrix:'.($bitrixContactId !== '' ? $bitrixContactId : 'deal:'.$this->col($row, 'ID'));
         }
 
         if (isset($this->personCache['uid:'.$computedUniqueId])) {
@@ -719,6 +761,11 @@ class ImportBitrixLeads extends Command
         }
 
         $person = $this->personRepository->create($personData);
+
+        if ($synthetic) {
+            // The repository overwrites unique_id on create, so it is set afterwards.
+            $person->newQuery()->where('id', $person->id)->update(['unique_id' => $computedUniqueId]);
+        }
 
         $this->personCache['uid:'.$computedUniqueId] = $person->id;
 
