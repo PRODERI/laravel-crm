@@ -28,6 +28,7 @@ package-lock.json
 /vendor
 yarn.lock
 yarn-error.log
+/excel-import
 
 # Playwright
 node_modules/
