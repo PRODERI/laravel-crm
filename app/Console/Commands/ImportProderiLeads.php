@@ -179,6 +179,16 @@ class ImportProderiLeads extends ImportBitrixLeads
         return $document === '' ? [] : ['numero_documento' => $document];
     }
 
+    /**
+     * 573107004293 is on 252 of the 470 rows: the WhatsApp line PRODERI itself
+     * uses, appended to each contact by the Bitrix connector. Stored, it
+     * would tie hundreds of unrelated people to one number.
+     */
+    protected function ignoredNumbers(): array
+    {
+        return ['573107004293'];
+    }
+
     protected function normalize(string $label): string
     {
         return preg_replace('/[^a-z0-9]+/', '', Str::lower(Str::ascii($label)));

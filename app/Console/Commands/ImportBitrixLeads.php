@@ -238,6 +238,17 @@ class ImportBitrixLeads extends Command
         return isset(static::OWNER_EMAILS[$responsable]);
     }
 
+    /**
+     * Digits-only phone numbers that must never be stored on a contact — e.g.
+     * the company's own line, which some exports append to every contact.
+     *
+     * @return string[]
+     */
+    protected function ignoredNumbers(): array
+    {
+        return [];
+    }
+
     /** Custom attributes this import relies on, installed before any row is read. */
     protected function prepareAttributes(): void
     {
@@ -682,8 +693,18 @@ class ImportBitrixLeads extends Command
         $numbers = [];
         $seen = [];
         foreach ([['Contacto: Móvil', 'work'], ['Contacto: Teléfono del trabajo', 'work'], ['Contacto: Teléfono de casa', 'home']] as [$col, $label]) {
-            $value = preg_replace('/\D+/', '', $this->col($row, $col));
-            if ($value !== '' && ! isset($seen[$value])) {
+            /**
+             * A cell can hold several numbers ("+57300…, +57310…"). Stripping
+             * non-digits from the whole cell glued them into one long,
+             * unusable number, so each one is cleaned on its own.
+             */
+            foreach (preg_split('/[,;]+/', $this->col($row, $col)) as $part) {
+                $value = preg_replace('/\D+/', '', $part);
+
+                if ($value === '' || isset($seen[$value]) || in_array($value, $this->ignoredNumbers(), true)) {
+                    continue;
+                }
+
                 $seen[$value] = true;
                 $numbers[] = ['label' => $label, 'value' => $value];
             }
@@ -762,9 +783,21 @@ class ImportBitrixLeads extends Command
 
         $person = $this->personRepository->create($personData);
 
+        /**
+         * `contact_numbers` is left out of the payload for a phoneless contact
+         * (see above), so it is stored as NULL — and the lead's detail page
+         * loops over it and answers 500. An empty list is what the UI itself
+         * saves for a contact without phones.
+         */
+        $fix = $numbers ? [] : ['contact_numbers' => '[]'];
+
         if ($synthetic) {
             // The repository overwrites unique_id on create, so it is set afterwards.
-            $person->newQuery()->where('id', $person->id)->update(['unique_id' => $computedUniqueId]);
+            $fix['unique_id'] = $computedUniqueId;
+        }
+
+        if ($fix) {
+            $person->newQuery()->where('id', $person->id)->update($fix);
         }
 
         $this->personCache['uid:'.$computedUniqueId] = $person->id;
