@@ -62,12 +62,29 @@ class AssignLeadProducts extends Command
 
         $map = array_combine(array_map([$this, 'norm'], array_keys($map)), array_values($map));
 
-        $badIds = array_diff(array_unique(array_values($map)), DB::table('products')->pluck('id')->all());
+        $catalog = DB::table('products')->get(['id', 'name', 'price']);
+        $byName = $catalog->mapWithKeys(fn ($p) => [$this->norm($p->name) => $p->id])->all();
+        $prices = $catalog->pluck('price', 'id')->all();
 
-        if ($badIds) {
-            $this->error('product_id inexistentes en el mapa: '.implode(', ', $badIds));
+        // Cada valor del mapa puede ser un id, un nombre de producto o una lista de ellos.
+        foreach ($map as $subject => $targets) {
+            $ids = [];
 
-            return self::FAILURE;
+            foreach ((array) $targets as $target) {
+                $id = is_int($target) || ctype_digit((string) $target)
+                    ? (int) $target
+                    : ($byName[$this->norm((string) $target)] ?? null);
+
+                if (! $id || ! isset($prices[$id])) {
+                    $this->error("Producto inexistente en el mapa: '{$target}' (asunto '{$subject}')");
+
+                    return self::FAILURE;
+                }
+
+                $ids[] = $id;
+            }
+
+            $map[$subject] = $ids;
         }
 
         $commit = (bool) $this->option('commit');
@@ -105,18 +122,27 @@ class AssignLeadProducts extends Command
             $assigned++;
 
             if ($commit) {
-                DB::transaction(function () use ($lead, $map, $key) {
+                DB::transaction(function () use ($lead, $map, $key, $prices) {
                     $lead->products()->delete();
 
-                    $price = (float) $lead->lead_value;
+                    $ids = $map[$key];
+                    $total = (float) $lead->lead_value;
+                    $weight = array_sum(array_map(fn ($id) => (float) $prices[$id], $ids));
 
-                    LeadProduct::create([
-                        'lead_id' => $lead->id,
-                        'product_id' => $map[$key],
-                        'quantity' => 1,
-                        'price' => $price,
-                        'amount' => $price,
-                    ]);
+                    foreach ($ids as $id) {
+                        // Con varios productos, el valor del Lead se reparte según el precio de catálogo.
+                        $price = count($ids) === 1
+                            ? $total
+                            : round($total * ($weight > 0 ? (float) $prices[$id] / $weight : 1 / count($ids)), 2);
+
+                        LeadProduct::create([
+                            'lead_id' => $lead->id,
+                            'product_id' => $id,
+                            'quantity' => 1,
+                            'price' => $price,
+                            'amount' => $price,
+                        ]);
+                    }
                 });
             }
         }
