@@ -118,6 +118,26 @@ class LeadDataGrid extends DataGrid
         if (request()->boolean('export')) {
             $queryBuilder->addSelect('persons.emails');
 
+            /**
+             * Un lead puede tener varios productos: se concatenan en el mismo
+             * orden (por lead_products.id) para que producto[n] ↔ cantidad[n].
+             * Subselects correlacionados, así no se multiplican filas ni
+             * interfiere con el groupBy('leads.id').
+             */
+            $queryBuilder->addSelect(
+                DB::raw(
+                    '(SELECT GROUP_CONCAT('.$tablePrefix.'products.name ORDER BY '.$tablePrefix."lead_products.id SEPARATOR ' | ')".
+                    ' FROM '.$tablePrefix.'lead_products'.
+                    ' JOIN '.$tablePrefix.'products ON '.$tablePrefix.'products.id = '.$tablePrefix.'lead_products.product_id'.
+                    ' WHERE '.$tablePrefix.'lead_products.lead_id = '.$tablePrefix.'leads.id) as producto'
+                ),
+                DB::raw(
+                    '(SELECT GROUP_CONCAT('.$tablePrefix.'lead_products.quantity ORDER BY '.$tablePrefix."lead_products.id SEPARATOR ' | ')".
+                    ' FROM '.$tablePrefix.'lead_products'.
+                    ' WHERE '.$tablePrefix.'lead_products.lead_id = '.$tablePrefix.'leads.id) as cantidad'
+                ),
+            );
+
             foreach ($this->getCustomAttributes() as $attribute) {
                 $valueColumn = AttributeValue::$attributeTypeFields[$attribute->type] ?? 'text_value';
 
@@ -381,6 +401,18 @@ class LeadDataGrid extends DataGrid
                 'filterable' => false,
                 'visibility' => false,
             ]);
+
+            foreach (['producto' => 'Producto', 'cantidad' => 'Cantidad'] as $index => $label) {
+                $this->addColumn([
+                    'index' => $index,
+                    'label' => $label,
+                    'type' => 'string',
+                    'searchable' => false,
+                    'sortable' => false,
+                    'filterable' => false,
+                    'visibility' => false,
+                ]);
+            }
 
             foreach ($this->getCustomAttributes() as $attribute) {
                 $this->addColumn([
