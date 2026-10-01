@@ -116,7 +116,35 @@ class LeadDataGrid extends DataGrid
          * grid display (see prepareColumns) but included in the exported file.
          */
         if (request()->boolean('export')) {
-            $queryBuilder->addSelect('persons.emails');
+            $queryBuilder->addSelect('persons.emails', 'persons.contact_numbers');
+
+            /**
+             * Empresa y cédula viven en la Person, no en el Lead. La empresa es
+             * una FK a organizations; `numero_documento` es un atributo EAV de
+             * persons (crm:install-contact-attributes). Subselects para no
+             * multiplicar filas ni tocar el groupBy.
+             */
+            $queryBuilder->addSelect(
+                DB::raw(
+                    '(SELECT '.$tablePrefix.'organizations.name FROM '.$tablePrefix.'organizations'.
+                    ' WHERE '.$tablePrefix.'organizations.id = '.$tablePrefix.'persons.organization_id) as organization_name'
+                ),
+            );
+
+            $documentoAttributeId = Attribute::where('code', 'numero_documento')
+                ->where('entity_type', 'persons')
+                ->value('id');
+
+            $queryBuilder->addSelect(
+                $documentoAttributeId
+                    ? DB::raw(
+                        '(SELECT '.$tablePrefix.'attribute_values.text_value FROM '.$tablePrefix.'attribute_values'.
+                        ' WHERE '.$tablePrefix.'attribute_values.entity_id = '.$tablePrefix.'leads.person_id'.
+                        ' AND '.$tablePrefix.'attribute_values.attribute_id = '.(int) $documentoAttributeId.
+                        ' AND '.$tablePrefix."attribute_values.entity_type = 'persons' LIMIT 1) as numero_documento"
+                    )
+                    : DB::raw('NULL as numero_documento')
+            );
 
             /**
              * Un lead puede tener varios productos: se concatenan en el mismo
@@ -402,7 +430,13 @@ class LeadDataGrid extends DataGrid
                 'visibility' => false,
             ]);
 
-            foreach (['producto' => 'Producto', 'cantidad' => 'Cantidad'] as $index => $label) {
+            foreach ([
+                'contact_numbers' => 'Teléfono',
+                'numero_documento' => 'Cédula / Documento',
+                'organization_name' => 'Empresa',
+                'producto' => 'Producto',
+                'cantidad' => 'Cantidad',
+            ] as $index => $label) {
                 $this->addColumn([
                     'index' => $index,
                     'label' => $label,
