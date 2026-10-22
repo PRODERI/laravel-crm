@@ -16,6 +16,7 @@
         "guzzlehttp/guzzle": "^7.8",
         "khaled.alshamaa/ar-php": "^6.3",
         "konekt/concord": "^1.17",
+        "krayin/rest-api": "*",
         "laravel/framework": "^12.0",
         "laravel/reverb": "^1.11",
         "laravel/sanctum": "^4.0",
