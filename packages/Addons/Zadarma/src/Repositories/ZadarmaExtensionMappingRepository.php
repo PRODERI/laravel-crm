@@ -3,6 +3,7 @@
 namespace Addons\Zadarma\Repositories;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Webkul\Core\Eloquent\Repository;
 
 class ZadarmaExtensionMappingRepository extends Repository
@@ -34,8 +35,20 @@ class ZadarmaExtensionMappingRepository extends Repository
             return null;
         }
 
+        /**
+         * Zadarma's webhook reports the short PBX number ("100") in
+         * `internal`, while the settings form is naturally filled with the
+         * full SIP login ("507778-100"). Matching only the exact string
+         * meant every call fell through to the default owner, so the part
+         * after the last dash is compared as well.
+         */
+        $short = Str::afterLast($extension, '-');
+
         return $this->model->newQuery()
             ->where('extension', $extension)
+            ->orWhere('extension', $short)
+            ->orWhere('extension', 'like', '%-'.addcslashes($short, '%_\\'))
+            ->orderByRaw('extension = ? desc', [$extension])
             ->value('user_id');
     }
 
