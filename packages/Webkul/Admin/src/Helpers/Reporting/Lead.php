@@ -67,6 +67,18 @@ class Lead extends AbstractReporting
     }
 
     /**
+     * Lead query limited to what the current user is allowed to see.
+     */
+    protected function scopedLeads()
+    {
+        $query = $this->leadRepository->resetModel()->newQuery();
+
+        $userIds = auth()->guard('user')->check() ? bouncer()->getAuthorizedUserIds() : null;
+
+        return is_null($userIds) ? $query : $query->whereIn('leads.user_id', $userIds);
+    }
+
+    /**
      * Returns current customers over time
      *
      * @param  string  $period
@@ -156,8 +168,7 @@ class Lead extends AbstractReporting
      */
     public function getTotalLeads($startDate, $endDate): int
     {
-        return $this->leadRepository
-            ->resetModel()
+        return $this->scopedLeads()
             ->where('lead_pipeline_id', $this->pipeline->id)
             ->whereBetween('created_at', [$startDate, $endDate])
             ->count();
@@ -213,8 +224,7 @@ class Lead extends AbstractReporting
      */
     public function getTotalLeadValue($startDate, $endDate): float
     {
-        return $this->leadRepository
-            ->resetModel()
+        return $this->scopedLeads()
             ->where('lead_pipeline_id', $this->pipeline->id)
             ->whereBetween('created_at', [$startDate, $endDate])
             ->sum('lead_value');
@@ -241,8 +251,7 @@ class Lead extends AbstractReporting
      */
     public function getAverageLeadValue($startDate, $endDate): float
     {
-        return $this->leadRepository
-            ->resetModel()
+        return $this->scopedLeads()
             ->where('lead_pipeline_id', $this->pipeline->id)
             ->whereBetween('created_at', [$startDate, $endDate])
             ->avg('lead_value') ?? 0;
@@ -276,8 +285,7 @@ class Lead extends AbstractReporting
      */
     public function getTotalWonLeadValue($startDate, $endDate): ?float
     {
-        $query = $this->leadRepository
-            ->resetModel()
+        $query = $this->scopedLeads()
             ->whereIn('lead_pipeline_stage_id', $this->wonStageIds);
 
         $this->joinFechaVenta($query);
@@ -309,8 +317,7 @@ class Lead extends AbstractReporting
      */
     public function getTotalLostLeadValue($startDate, $endDate): ?float
     {
-        return $this->leadRepository
-            ->resetModel()
+        return $this->scopedLeads()
             ->whereIn('lead_pipeline_stage_id', $this->lostStageIds)
             ->whereBetween('created_at', [$startDate, $endDate])
             ->sum('lead_value');
@@ -322,8 +329,7 @@ class Lead extends AbstractReporting
      */
     public function getTotalWonLeadValueBySources()
     {
-        $query = $this->leadRepository
-            ->resetModel()
+        $query = $this->scopedLeads()
             ->select(
                 'lead_sources.name',
                 DB::raw('SUM(lead_value) as total')
@@ -345,8 +351,7 @@ class Lead extends AbstractReporting
      */
     public function getTotalWonLeadValueByTypes()
     {
-        $query = $this->leadRepository
-            ->resetModel()
+        $query = $this->scopedLeads()
             ->select(
                 'lead_types.name',
                 DB::raw('SUM(lead_value) as total')
@@ -403,8 +408,7 @@ class Lead extends AbstractReporting
     {
         $tablePrefix = DB::getTablePrefix();
 
-        $query = $this->leadRepository
-            ->resetModel()
+        $query = $this->scopedLeads()
             ->select(
                 'leads.user_id',
                 // Alias propio: `name` a secas chocaria con los accessors
@@ -441,8 +445,7 @@ class Lead extends AbstractReporting
      */
     public function getOpenLeadsByStates()
     {
-        return $this->leadRepository
-            ->resetModel()
+        return $this->scopedLeads()
             ->select(
                 'lead_pipeline_stages.name',
                 DB::raw('COUNT(lead_value) as total')
@@ -479,8 +482,7 @@ class Lead extends AbstractReporting
 
         $groupColumn = $this->getGroupColumn($qualifiedDateColumn, $period);
 
-        $query = $this->leadRepository
-            ->resetModel()
+        $query = $this->scopedLeads()
             ->select(
                 DB::raw("$groupColumn AS date"),
                 // Calificado como leads.id: sin el prefijo queda ambiguo en
