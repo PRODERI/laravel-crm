@@ -30,6 +30,10 @@ class Bouncer
             return redirect()->route('admin.session.create');
         }
 
+        if ($redirect = $this->redirectFromDashboardWithoutPermission()) {
+            return $redirect;
+        }
+
         /**
          * If somehow the user deleted all permissions, then it should be
          * auto logged out and need to contact the administrator again.
@@ -41,6 +45,21 @@ class Bouncer
         }
 
         return $next($request);
+    }
+
+    /**
+     * A user whose role lacks the dashboard permission lands on their first
+     * allowed menu instead of a 401 when they open /admin/dashboard directly.
+     */
+    protected function redirectFromDashboardWithoutPermission()
+    {
+        if (Route::currentRouteName() !== 'admin.dashboard.index' || bouncer()->hasPermission('dashboard')) {
+            return null;
+        }
+
+        $nextMenu = menu()->getItems('admin')?->first();
+
+        return $nextMenu ? redirect()->to($nextMenu->getUrl()) : null;
     }
 
     /**
