@@ -95,7 +95,7 @@ return [
 
             'filename_prefix' => '',
 
-            'disks' => $backupDisks,
+            'disks' => ['s3'],
 
             /*
              * Con S3 activo, que falle la subida externa no debe dejarnos sin el
@@ -145,7 +145,7 @@ return [
         'notifiable' => Notifiable::class,
 
         'mail' => [
-            'to' => env('BACKUP_NOTIFICATION_EMAIL', env('MAIL_FROM_ADDRESS')),
+            'to' => 'directorti@proderi.com',
 
             'from' => [
                 'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
